@@ -1,3 +1,4 @@
+@use './reset';
 @use './variables' as *;
 @use './mixins' as *;
 
@@ -13,11 +14,6 @@
     'Segoe UI',
     sans-serif;
   font-synthesis: none;
-  text-rendering: optimizeLegibility;
-}
-
-* {
-  box-sizing: border-box;
 }
 
 html {
@@ -29,21 +25,6 @@ html {
 body {
   min-height: 100vh;
   min-height: 100dvh;
-  margin: 0;
-}
-
-button,
-input,
-textarea {
-  font: inherit;
-}
-
-button {
-  color: inherit;
-}
-
-a {
-  color: inherit;
 }
 
 ::selection {
