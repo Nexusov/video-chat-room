@@ -1,0 +1,51 @@
+.wrapper {
+  display: grid;
+  gap: $space-2;
+}
+
+.label {
+  font-weight: 650;
+}
+
+.field {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: $space-3 $space-4;
+  color: $color-text;
+  background-color: $color-page;
+  border: 0.0625rem solid $color-border;
+  border-radius: $radius-medium;
+  transition: border-color $transition-fast;
+
+  &::placeholder {
+    color: $color-text-muted;
+  }
+
+  &:hover {
+    border-color: $color-primary;
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+    border-color: $color-primary;
+  }
+}
+
+.textarea {
+  min-height: 5.5rem;
+  resize: vertical;
+}
+
+.invalid {
+  border-color: $color-danger;
+}
+
+.description {
+  @include text-small;
+
+  color: $color-text-muted;
+}
+
+.error {
+  color: $color-danger;
+}

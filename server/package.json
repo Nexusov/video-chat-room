@@ -1,0 +1,29 @@
+{
+  "name": "@video-chat-room/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../.env --watch src/index.js",
+    "start": "cross-env NODE_ENV=production node --env-file-if-exists=../.env src/index.js",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "build": "node --check src/index.js"
+  },
+  "dependencies": {
+    "cross-env": "^7.0.3",
+    "express": "^5.1.0",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.8.0",
+    "globals": "^16.3.0",
+    "socket.io-client": "^4.8.1",
+    "supertest": "^7.1.4",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.13.0"
+  }
+}

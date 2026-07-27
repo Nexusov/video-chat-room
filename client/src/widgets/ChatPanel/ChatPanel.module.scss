@@ -1,0 +1,101 @@
+.panel {
+  display: grid;
+  min-height: 0;
+  gap: $space-3;
+  grid-template-rows: auto minmax(8rem, 1fr) auto;
+}
+
+.header {
+  display: grid;
+  gap: $space-1;
+
+  h2,
+  span {
+    margin: 0;
+  }
+
+  h2 {
+    @include text-heading-medium;
+  }
+
+  span {
+    @include text-small;
+
+    color: $color-text-muted;
+  }
+}
+
+.history {
+  display: flex;
+  min-height: 0;
+  padding-right: $space-2;
+  gap: $space-3;
+  overflow-y: auto;
+  flex-direction: column;
+  overscroll-behavior: contain;
+  scrollbar-color: $color-border transparent;
+}
+
+.empty {
+  @include text-small;
+
+  margin: auto;
+  color: $color-text-muted;
+}
+
+.message {
+  position: relative;
+  display: grid;
+  padding: $space-3;
+  gap: $space-1;
+  background-color: $color-surface-elevated;
+  border-radius: $radius-medium;
+
+  strong {
+    @include text-small;
+
+    padding-right: $space-7;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  p {
+    @include text-small;
+
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  time {
+    @include text-small;
+
+    position: absolute;
+    top: $space-3;
+    right: $space-3;
+    color: $color-text-muted;
+  }
+}
+
+.systemMessage {
+  color: $color-text-muted;
+  background-color: transparent;
+  border: 0.0625rem dashed $color-border;
+
+  p {
+    padding-right: $space-7;
+  }
+}
+
+.form {
+  display: grid;
+  gap: $space-3;
+}
+
+.messageField {
+  textarea {
+    min-height: 4.75rem;
+    max-height: 8rem;
+  }
+}

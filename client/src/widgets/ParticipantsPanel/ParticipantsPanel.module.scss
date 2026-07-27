@@ -1,0 +1,78 @@
+.panel {
+  display: grid;
+  gap: $space-3;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  h2 {
+    @include text-heading-medium;
+
+    margin: 0;
+  }
+
+  span {
+    @include text-small;
+
+    color: $color-text-muted;
+  }
+}
+
+.list {
+  display: grid;
+  max-height: 12rem;
+  padding: 0;
+  margin: 0;
+  gap: $space-2;
+  overflow: auto;
+  list-style: none;
+}
+
+.participant {
+  display: grid;
+  padding: $space-2;
+  gap: $space-3;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  background-color: $color-surface-elevated-translucent;
+  border-radius: $radius-medium;
+}
+
+.avatar {
+  display: grid;
+  width: 2rem;
+  aspect-ratio: 1;
+  color: $color-page;
+  background-color: $color-primary;
+  border-radius: 50%;
+  font-weight: 750;
+  place-items: center;
+}
+
+.name {
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media {
+  display: grid;
+  gap: $space-1;
+  text-align: right;
+
+  span {
+    @include text-small;
+  }
+}
+
+.enabled {
+  color: $color-success;
+}
+
+.disabled {
+  color: $color-text-muted;
+}

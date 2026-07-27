@@ -1,0 +1,36 @@
+.wrapper {
+  position: relative;
+  z-index: $z-index-controls;
+  display: grid;
+  min-width: 0;
+  gap: $space-2;
+  justify-items: center;
+}
+
+.controls {
+  display: flex;
+  max-width: 100%;
+  padding: $space-3;
+  gap: $space-2;
+  overflow-x: auto;
+  background-color: $color-overlay;
+  border: 0.0625rem solid $color-border;
+  border-radius: $radius-large;
+  box-shadow: $shadow-surface;
+}
+
+.control {
+  white-space: nowrap;
+}
+
+.disabledControl {
+  color: $color-danger-text;
+  border-color: $color-danger;
+}
+
+.copyStatus {
+  @include text-small;
+
+  min-height: 1.25rem;
+  color: $color-text-muted;
+}

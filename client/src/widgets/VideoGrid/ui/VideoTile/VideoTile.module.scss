@@ -1,0 +1,142 @@
+.tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background-color: $color-video-surface;
+  border: 0.0625rem solid $color-border;
+  border-radius: $radius-large;
+  box-shadow: $shadow-surface;
+}
+
+.video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: translateZ(0);
+}
+
+.withoutVideo {
+  background-color: $color-surface-elevated;
+
+  .video {
+    visibility: hidden;
+  }
+}
+
+.placeholder {
+  @include text-small;
+
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: $space-3;
+  color: $color-text-muted;
+  place-content: center;
+  place-items: center;
+}
+
+.silhouette {
+  position: relative;
+  display: block;
+  width: 4.75rem;
+  aspect-ratio: 1;
+  background-color: $color-primary-placeholder;
+  border-radius: 50%;
+
+  &::before,
+  &::after {
+    position: absolute;
+    left: 50%;
+    content: '';
+    background-color: $color-text-muted;
+    transform: translateX(-50%);
+  }
+
+  &::before {
+    top: 1rem;
+    width: 1.5rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+  }
+
+  &::after {
+    bottom: 0.85rem;
+    width: 2.75rem;
+    height: 1.35rem;
+    border-radius: 1.5rem 1.5rem 0.65rem 0.65rem;
+  }
+}
+
+.overlay {
+  position: absolute;
+  z-index: $z-index-overlay;
+  right: $space-3;
+  bottom: $space-3;
+  left: $space-3;
+  display: flex;
+  gap: $space-2;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.name,
+.mutedBadge {
+  @include text-small;
+
+  max-width: 70%;
+  padding: $space-2 $space-3;
+  overflow: hidden;
+  background-color: $color-overlay;
+  border-radius: $radius-small;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-weight: 700;
+}
+
+.mutedBadge {
+  display: inline-flex;
+  gap: $space-2;
+  align-items: center;
+  color: $color-danger-text;
+}
+
+.microphoneOffIcon {
+  position: relative;
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.95rem;
+  border: 0.125rem solid currentcolor;
+  border-radius: 0.4rem;
+
+  &::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 1.1rem;
+    height: 0.125rem;
+    content: '';
+    background-color: currentcolor;
+    transform: translate(-50%, -50%) rotate(-45deg);
+  }
+}
+
+.peerError {
+  @include text-small;
+
+  position: absolute;
+  z-index: $z-index-overlay;
+  top: $space-3;
+  right: $space-3;
+  left: $space-3;
+  padding: $space-2 $space-3;
+  color: $color-danger-text;
+  background-color: $color-overlay;
+  border: 0.0625rem solid $color-danger-border;
+  border-radius: $radius-small;
+}

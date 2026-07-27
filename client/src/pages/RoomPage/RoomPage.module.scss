@@ -1,0 +1,92 @@
+.page {
+  display: grid;
+  height: 100vh;
+  min-height: 42rem;
+  padding: $space-4;
+  gap: $space-4;
+  grid-template-rows: auto minmax(0, 1fr);
+  background-color: $color-page;
+}
+
+.header {
+  display: flex;
+  min-width: 0;
+  gap: $space-5;
+  align-items: center;
+  justify-content: space-between;
+
+  div {
+    display: grid;
+    gap: $space-1;
+  }
+
+  h1,
+  p {
+    margin: 0;
+  }
+
+  h1 {
+    @include text-heading-medium;
+  }
+
+  p {
+    @include text-small;
+
+    color: $color-primary-hover;
+  }
+}
+
+.roomId {
+  @include text-small;
+
+  max-width: 28rem;
+  padding: $space-2 $space-3;
+  overflow: hidden;
+  color: $color-text-muted;
+  background-color: $color-surface;
+  border: 0.0625rem solid $color-border;
+  border-radius: $radius-small;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  gap: $space-4;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 23rem);
+}
+
+.callArea {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  gap: $space-3;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.notices {
+  display: grid;
+  gap: $space-2;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.sidebar {
+  @include surface;
+
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  padding: $space-4;
+  gap: $space-4;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.divider {
+  height: 0.0625rem;
+  background-color: $color-border;
+}

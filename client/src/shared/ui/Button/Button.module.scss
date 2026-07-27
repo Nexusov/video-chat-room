@@ -1,0 +1,68 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: $space-3 $space-5;
+  border: 0.0625rem solid transparent;
+  border-radius: $radius-medium;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background-color $transition-fast,
+    border-color $transition-fast,
+    color $transition-fast,
+    transform $transition-fast;
+
+  &:hover:not(:disabled) {
+    transform: translateY(-0.0625rem);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+.primary {
+  color: $color-page;
+  background-color: $color-primary;
+
+  &:hover:not(:disabled) {
+    background-color: $color-primary-hover;
+  }
+}
+
+.secondary {
+  color: $color-text;
+  background-color: $color-surface-elevated;
+  border-color: $color-border;
+
+  &:hover:not(:disabled) {
+    border-color: $color-primary;
+  }
+}
+
+.danger {
+  color: $color-text;
+  background-color: $color-danger;
+
+  &:hover:not(:disabled) {
+    background-color: $color-danger-hover;
+  }
+}
+
+.ghost {
+  color: $color-text-muted;
+  background-color: transparent;
+  border-color: $color-border;
+
+  &:hover:not(:disabled) {
+    color: $color-text;
+    background-color: $color-surface-elevated;
+  }
+}

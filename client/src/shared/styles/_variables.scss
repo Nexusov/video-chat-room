@@ -1,0 +1,41 @@
+$color-page: #0b1020;
+$color-surface: #151c31;
+$color-surface-elevated: #1d2742;
+$color-border: #34405f;
+$color-text: #f7f9ff;
+$color-text-muted: #aeb8cf;
+$color-primary: #7c8cff;
+$color-primary-hover: #929eff;
+$color-danger: #ef5d68;
+$color-danger-hover: #f4767f;
+$color-danger-text: #ffb7bc;
+$color-success: #48c78e;
+$color-warning: #f6c85f;
+$color-overlay: rgba(8, 12, 24, 0.82);
+$color-video-surface: #050914;
+$color-warning-subtle: rgba($color-warning, 0.1);
+$color-warning-border: rgba($color-warning, 0.45);
+$color-danger-subtle: rgba($color-danger, 0.1);
+$color-danger-border: rgba($color-danger, 0.55);
+$color-success-subtle: rgba($color-success, 0.1);
+$color-success-border: rgba($color-success, 0.45);
+$color-primary-subtle: rgba($color-primary, 0.14);
+$color-primary-placeholder: rgba($color-primary, 0.18);
+$color-surface-elevated-translucent: rgba($color-surface-elevated, 0.72);
+
+$space-1: 0.25rem;
+$space-2: 0.5rem;
+$space-3: 0.75rem;
+$space-4: 1rem;
+$space-5: 1.5rem;
+$space-6: 2rem;
+$space-7: 3rem;
+
+$radius-small: 0.5rem;
+$radius-medium: 0.875rem;
+$radius-large: 1.25rem;
+
+$shadow-surface: 0 1rem 3rem rgba(0, 0, 0, 0.24);
+$transition-fast: 160ms ease;
+$z-index-overlay: 10;
+$z-index-controls: 20;

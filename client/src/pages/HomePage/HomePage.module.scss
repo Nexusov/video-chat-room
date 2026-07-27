@@ -1,0 +1,81 @@
+.page {
+  display: grid;
+  min-height: 100vh;
+  padding: clamp($space-6, 7vw, 6rem);
+  gap: clamp($space-7, 8vw, 8rem);
+  grid-template-columns: minmax(0, 1.35fr) minmax(22rem, 0.65fr);
+  align-items: center;
+  background-color: $color-page;
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba($color-primary, 0.2), transparent 34%),
+    radial-gradient(circle at 90% 80%, rgba($color-success, 0.08), transparent 28%);
+}
+
+.hero {
+  display: grid;
+  max-width: 48rem;
+  gap: $space-5;
+
+  h1,
+  p {
+    margin: 0;
+  }
+
+  h1 {
+    @include text-heading-large;
+  }
+}
+
+.eyebrow {
+  @include text-small;
+
+  color: $color-primary-hover;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.description {
+  @include text-body;
+
+  max-width: 42rem;
+  color: $color-text-muted;
+}
+
+.form {
+  @include surface;
+
+  display: grid;
+  width: min(28rem, 100%);
+  padding: $space-6;
+  gap: $space-5;
+  justify-self: end;
+}
+
+.formHeading {
+  display: grid;
+  gap: $space-2;
+
+  h2,
+  p {
+    margin: 0;
+  }
+
+  h2 {
+    @include text-heading-medium;
+  }
+
+  p {
+    @include text-small;
+
+    color: $color-text-muted;
+  }
+}
+
+.privacy {
+  @include text-small;
+
+  margin: 0;
+  color: $color-text-muted;
+  text-align: center;
+}

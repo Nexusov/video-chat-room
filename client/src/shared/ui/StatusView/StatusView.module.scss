@@ -1,0 +1,41 @@
+.page {
+  display: grid;
+  min-height: 100vh;
+  padding: $space-7;
+  place-items: center;
+}
+
+.card {
+  @include surface;
+
+  display: grid;
+  width: min(34rem, 100%);
+  padding: $space-7;
+  gap: $space-4;
+  justify-items: start;
+
+  h1,
+  p {
+    margin: 0;
+  }
+
+  h1 {
+    @include text-heading-medium;
+  }
+
+  p {
+    @include text-body;
+
+    color: $color-text-muted;
+  }
+}
+
+.mark {
+  display: grid;
+  width: 2.75rem;
+  aspect-ratio: 1;
+  color: $color-primary;
+  background-color: $color-primary-subtle;
+  border-radius: 50%;
+  place-items: center;
+}
