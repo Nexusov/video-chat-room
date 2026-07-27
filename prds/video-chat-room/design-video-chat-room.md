@@ -51,14 +51,14 @@ flowchart LR
 
 ### 2.2. Просмотренные файлы
 
-| Путь | Содержимое и назначение |
-|---|---|
-| `AGENTS.md` | Стек, архитектура, WebRTC/Socket.io/media lifecycle, тесты, workflow и финальный аудит. |
-| `prds/video-chat-room/prd-video-chat-room.md` | PRD 1.0: 13 user stories, 40 функциональных требований, non-goals и технические ограничения. |
-| `prds/video-chat-room/rules/prd-design.mdc` | Обязательная структура TDD из 14 разделов. |
-| `prds/video-chat-room/rules/prd-tasks.mdc` | Правила атомарного implementation plan. Исходный файл заканчивается внутри примера, поэтому используются все сохранившиеся правила: чекбоксы, задачи 0.25–1 дня, зависимости и ссылки на PRD/TDD. |
-| `client/` | Пусто. |
-| `server/` | Пусто. |
+| Путь                                          | Содержимое и назначение                                                                                                                                                                           |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENTS.md`                                   | Стек, архитектура, WebRTC/Socket.io/media lifecycle, тесты, workflow и финальный аудит.                                                                                                           |
+| `prds/video-chat-room/prd-video-chat-room.md` | PRD 1.0: 13 user stories, 40 функциональных требований, non-goals и технические ограничения.                                                                                                      |
+| `prds/video-chat-room/rules/prd-design.mdc`   | Обязательная структура TDD из 14 разделов.                                                                                                                                                        |
+| `prds/video-chat-room/rules/prd-tasks.mdc`    | Правила атомарного implementation plan. Исходный файл заканчивается внутри примера, поэтому используются все сохранившиеся правила: чекбоксы, задачи 0.25–1 дня, зависимости и ссылки на PRD/TDD. |
+| `client/`                                     | Пусто.                                                                                                                                                                                            |
+| `server/`                                     | Пусто.                                                                                                                                                                                            |
 
 ## 3. Proposed Architecture / High-Level Design
 
@@ -148,44 +148,44 @@ flowchart TB
 
 ### 4.1. Корневые инструменты
 
-| Компонент | Ответственность |
-|---|---|
-| root `package.json` | Workspaces, единые `dev`, `lint`, `test`, `build`, `start`. |
-| ESLint | Проверка JavaScript/JSX обоих workspace. |
-| Vitest | Unit/frontend tests и Socket.io integration tests. |
-| `concurrently` | Одновременный Vite dev server и Node server одной root-командой. |
+| Компонент           | Ответственность                                                  |
+| ------------------- | ---------------------------------------------------------------- |
+| root `package.json` | Workspaces, единые `dev`, `lint`, `test`, `build`, `start`.      |
+| ESLint              | Проверка JavaScript/JSX обоих workspace.                         |
+| Vitest              | Unit/frontend tests и Socket.io integration tests.               |
+| `concurrently`      | Одновременный Vite dev server и Node server одной root-командой. |
 
 ### 4.2. Server
 
-| Компонент | Ответственность |
-|---|---|
-| `config/runtimeConfig.js` | `PORT`, client dist path, допустимый CORS origin в development. |
-| `constants/socketEvents.js` | Единственное серверное объявление имён событий и error codes. |
-| `validation/*` | Чистые валидаторы room ID, display name, message, SDP, ICE и media-state payload. |
-| `services/roomService.js` | `Map` комнат; синхронные join/remove/update/addMessage/findTarget операции. |
-| `socket/registerRoomHandlers.js` | Join/leave/chat/media/signaling handlers, acknowledgements и broadcasting. |
-| `socket/removeSocketParticipant.js` | Идемпотентный общий путь explicit leave и disconnect. |
-| `createServer.js` | Создание тестируемых Express/HTTP/Socket.io экземпляров без прослушивания порта. |
-| `index.js` | Production entry point и graceful shutdown. |
+| Компонент                           | Ответственность                                                                   |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| `config/runtimeConfig.js`           | `PORT`, client dist path, допустимый CORS origin в development.                   |
+| `constants/socketEvents.js`         | Единственное серверное объявление имён событий и error codes.                     |
+| `validation/*`                      | Чистые валидаторы room ID, display name, message, SDP, ICE и media-state payload. |
+| `services/roomService.js`           | `Map` комнат; синхронные join/remove/update/addMessage/findTarget операции.       |
+| `socket/registerRoomHandlers.js`    | Join/leave/chat/media/signaling handlers, acknowledgements и broadcasting.        |
+| `socket/removeSocketParticipant.js` | Идемпотентный общий путь explicit leave и disconnect.                             |
+| `createServer.js`                   | Создание тестируемых Express/HTTP/Socket.io экземпляров без прослушивания порта.  |
+| `index.js`                          | Production entry point и graceful shutdown.                                       |
 
 Проверка размера комнаты и вставка участника выполняются одной синхронной функцией `joinRoom`; внутри неё нет `await`. Один socket не может одновременно состоять более чем в одной комнате и не может выполнить повторный join без cleanup.
 
 ### 4.3. Client
 
-| Компонент | Ответственность |
-|---|---|
-| `app/App.jsx` | Маршруты `/` и `/room/:roomId`, in-memory pending-name context. |
-| `pages/HomePage` | Ввод имени, создание UUID комнаты, переход без полного reload. |
-| `pages/RoomPage` | Name gate для прямой ссылки и отображение состояний room session. |
-| `features/local-media` | Независимый audio/video acquisition, track lifecycle, фактические статусы и предупреждения. |
-| `features/room-session` | Socket.io + WebRTC orchestration и публичный hook/controller для UI. |
-| `shared/api/createSocket.js` | Socket.io client с `reconnection: false`. |
-| `shared/lib/webrtc/*` | Создание peer connection, sender/transceiver setup, pending ICE flush. |
-| `widgets/VideoGrid` | 1–4 плитки, self-view, placeholder, имя и muted state. |
-| `widgets/RoomControls` | Mic, camera, copy link, leave, enable sound. |
-| `widgets/ChatPanel` | История, отправка, validation feedback и auto-scroll. |
-| `widgets/ParticipantsPanel` | Актуальный список имён и media state. |
-| `shared/ui/StatusView` | Joining/full/server/unsupported/lost/leaving/left states. |
+| Компонент                    | Ответственность                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `app/App.jsx`                | Маршруты `/` и `/room/:roomId`, in-memory pending-name context.                             |
+| `pages/HomePage`             | Ввод имени, создание UUID комнаты, переход без полного reload.                              |
+| `pages/RoomPage`             | Name gate для прямой ссылки и отображение состояний room session.                           |
+| `features/local-media`       | Независимый audio/video acquisition, track lifecycle, фактические статусы и предупреждения. |
+| `features/room-session`      | Socket.io + WebRTC orchestration и публичный hook/controller для UI.                        |
+| `shared/api/createSocket.js` | Socket.io client с `reconnection: false`.                                                   |
+| `shared/lib/webrtc/*`        | Создание peer connection, sender/transceiver setup, pending ICE flush.                      |
+| `widgets/VideoGrid`          | 1–4 плитки, self-view, placeholder, имя и muted state.                                      |
+| `widgets/RoomControls`       | Mic, camera, copy link, leave, enable sound.                                                |
+| `widgets/ChatPanel`          | История, отправка, validation feedback и auto-scroll.                                       |
+| `widgets/ParticipantsPanel`  | Актуальный список имён и media state.                                                       |
+| `shared/ui/StatusView`       | Joining/full/server/unsupported/lost/leaving/left states.                                   |
 
 Имя при создании передаётся через in-memory React context, а не storage. После reload память очищается, поэтому URL комнаты снова показывает форму имени, как требует PRD.
 
@@ -262,11 +262,11 @@ User/system history хранится раздельно, как требует �
 
 ### 6.1. HTTP
 
-| Метод и путь | Ответ |
-|---|---|
-| `GET /health` | `200 { "status": "ok" }`. |
-| `GET /assets/*` | Статические Vite assets в production. |
-| `GET /*` | `client/dist/index.html` в production, включая `/room/:roomId`. |
+| Метод и путь    | Ответ                                                           |
+| --------------- | --------------------------------------------------------------- |
+| `GET /health`   | `200 { "status": "ok" }`.                                       |
+| `GET /assets/*` | Статические Vite assets в production.                           |
+| `GET /*`        | `client/dist/index.html` в production, включая `/room/:roomId`. |
 
 Stack trace и внутренние ошибки клиенту не возвращаются.
 
@@ -286,22 +286,22 @@ Error codes централизованы: `VALIDATION_ERROR`, `ALREADY_JOINED`, 
 
 ### 6.3. Socket.io events
 
-| Направление / событие | Payload | Ack / назначение |
-|---|---|---|
-| C→S `room:join` | `{ roomId, displayName, audioEnabled, videoEnabled }` | Success data: `{ selfParticipantId, existingParticipants, participants, messages }`; `ROOM_FULL` или validation error. |
-| S→C `room:participant-joined` | `{ participant, systemMessage }` | Уведомляет уже находящихся в комнате; новый участник не получает это событие отдельно. |
-| C→S `room:leave` | `{}` | `{ ok: true }`; повторный leave также безопасно подтверждается без второго сообщения. |
-| S→C `room:participant-left` | `{ participantId, participants, systemMessage }` | Удаление remote peer/stream и обновление UI. |
-| C→S `participant:media-update` | `{ audioEnabled, videoEnabled }` | Сервер принимает только оба boolean и обновляет canonical participant. |
-| S→C `participant:media-updated` | `{ participantId, audioEnabled, videoEnabled }` | Обновление плиток и списка у остальных, source ID формирует сервер. |
-| C→S `chat:send` | `{ text }` | Success data: `{ message }`; сервер trim/validate, timestamp и sender name берёт сам. |
-| S→C `chat:message` | `{ message }` | Доставка всем участникам комнаты, включая отправителя. |
-| C→S `webrtc:offer` | `{ targetParticipantId, description }` | Проверка membership/type/size/target; ack. |
-| S→C `webrtc:offer` | `{ sourceParticipantId, description }` | `sourceParticipantId` всегда берётся из socket. |
-| C→S `webrtc:answer` | `{ targetParticipantId, description }` | Проверка `description.type === 'answer'`; ack. |
-| S→C `webrtc:answer` | `{ sourceParticipantId, description }` | Relay только внутри одной комнаты. |
-| C→S `webrtc:ice-candidate` | `{ targetParticipantId, candidate }` | Проверка ICE object и target; ack. |
-| S→C `webrtc:ice-candidate` | `{ sourceParticipantId, candidate }` | Relay только внутри одной комнаты. |
+| Направление / событие           | Payload                                               | Ack / назначение                                                                                                       |
+| ------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| C→S `room:join`                 | `{ roomId, displayName, audioEnabled, videoEnabled }` | Success data: `{ selfParticipantId, existingParticipants, participants, messages }`; `ROOM_FULL` или validation error. |
+| S→C `room:participant-joined`   | `{ participant, systemMessage }`                      | Уведомляет уже находящихся в комнате; новый участник не получает это событие отдельно.                                 |
+| C→S `room:leave`                | `{}`                                                  | `{ ok: true }`; повторный leave также безопасно подтверждается без второго сообщения.                                  |
+| S→C `room:participant-left`     | `{ participantId, participants, systemMessage }`      | Удаление remote peer/stream и обновление UI.                                                                           |
+| C→S `participant:media-update`  | `{ audioEnabled, videoEnabled }`                      | Сервер принимает только оба boolean и обновляет canonical participant.                                                 |
+| S→C `participant:media-updated` | `{ participantId, audioEnabled, videoEnabled }`       | Обновление плиток и списка у остальных, source ID формирует сервер.                                                    |
+| C→S `chat:send`                 | `{ text }`                                            | Success data: `{ message }`; сервер trim/validate, timestamp и sender name берёт сам.                                  |
+| S→C `chat:message`              | `{ message }`                                         | Доставка всем участникам комнаты, включая отправителя.                                                                 |
+| C→S `webrtc:offer`              | `{ targetParticipantId, description }`                | Проверка membership/type/size/target; ack.                                                                             |
+| S→C `webrtc:offer`              | `{ sourceParticipantId, description }`                | `sourceParticipantId` всегда берётся из socket.                                                                        |
+| C→S `webrtc:answer`             | `{ targetParticipantId, description }`                | Проверка `description.type === 'answer'`; ack.                                                                         |
+| S→C `webrtc:answer`             | `{ sourceParticipantId, description }`                | Relay только внутри одной комнаты.                                                                                     |
+| C→S `webrtc:ice-candidate`      | `{ targetParticipantId, candidate }`                  | Проверка ICE object и target; ack.                                                                                     |
+| S→C `webrtc:ice-candidate`      | `{ sourceParticipantId, candidate }`                  | Relay только внутри одной комнаты.                                                                                     |
 
 Сервер никогда не принимает `roomId`, `senderId`, `senderName` или timestamp в chat/media/signaling payload после join. Текущая комната и sender определяются по `socket.id`. Target должен существовать в той же комнате; попытка межкомнатного сигналинга возвращает `CROSS_ROOM_SIGNALING` и ничего не пересылает.
 
@@ -413,25 +413,25 @@ flowchart TD
 
 ## 8. Error Handling & Edge Cases
 
-| Ситуация | Поведение |
-|---|---|
-| Joining | Блокируются повторные submit/toggle; показывается «Подключаемся…». |
-| Invalid name/room/message | Client отклоняет до отправки; server повторно валидирует и возвращает безопасное русское сообщение. |
-| No/denied audio or video | Вход продолжается, status соответствует полученным tracks, показано предупреждение. |
-| Both devices unavailable | Вход продолжается с placeholder и muted indicator. |
-| Room full | Join reject, полученные tracks остановлены, socket отключён, кнопка «Повторить вход». |
-| Initial server unavailable | `connect_error`, cleanup, явное сообщение «Сервер недоступен» и ручной retry. |
-| Active socket disconnect | Утраченное соединение, media/peer cleanup, без auto-reconnect; возврат только через новую форму входа. |
-| Unsupported WebRTC | До запроса устройств показывается «WebRTC не поддерживается»; socket join не выполняется. |
-| ICE/STUN/peer failure | Ошибка конкретной пары отражается на соответствующей плитке, другие peers/chat продолжают работать. |
-| Early ICE | Candidate ставится в per-participant queue до remote description. |
-| Bad ICE candidate | Ошибка фиксируется, candidate пропускается, room session остаётся активной. |
-| Target left during signaling | Ack `TARGET_NOT_FOUND`; локальный peer закрывается при participant-left. |
-| Cross-room signaling | Ack `CROSS_ROOM_SIGNALING`, relay отсутствует. |
-| Autoplay rejected | Кнопка «Включить звук», повторный `play()` по жесту. |
-| Explicit leaving/left | Controls отключены; показываются отдельные состояния «Выходим…» и «Вы вышли из комнаты». |
-| Clipboard unavailable | Fallback-сообщение с просьбой скопировать видимый URL вручную. |
-| Internal server error | Без stack trace; generic русское сообщение, подробность только в server log. |
+| Ситуация                     | Поведение                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Joining                      | Блокируются повторные submit/toggle; показывается «Подключаемся…».                                     |
+| Invalid name/room/message    | Client отклоняет до отправки; server повторно валидирует и возвращает безопасное русское сообщение.    |
+| No/denied audio or video     | Вход продолжается, status соответствует полученным tracks, показано предупреждение.                    |
+| Both devices unavailable     | Вход продолжается с placeholder и muted indicator.                                                     |
+| Room full                    | Join reject, полученные tracks остановлены, socket отключён, кнопка «Повторить вход».                  |
+| Initial server unavailable   | `connect_error`, cleanup, явное сообщение «Сервер недоступен» и ручной retry.                          |
+| Active socket disconnect     | Утраченное соединение, media/peer cleanup, без auto-reconnect; возврат только через новую форму входа. |
+| Unsupported WebRTC           | До запроса устройств показывается «WebRTC не поддерживается»; socket join не выполняется.              |
+| ICE/STUN/peer failure        | Ошибка конкретной пары отражается на соответствующей плитке, другие peers/chat продолжают работать.    |
+| Early ICE                    | Candidate ставится в per-participant queue до remote description.                                      |
+| Bad ICE candidate            | Ошибка фиксируется, candidate пропускается, room session остаётся активной.                            |
+| Target left during signaling | Ack `TARGET_NOT_FOUND`; локальный peer закрывается при participant-left.                               |
+| Cross-room signaling         | Ack `CROSS_ROOM_SIGNALING`, relay отсутствует.                                                         |
+| Autoplay rejected            | Кнопка «Включить звук», повторный `play()` по жесту.                                                   |
+| Explicit leaving/left        | Controls отключены; показываются отдельные состояния «Выходим…» и «Вы вышли из комнаты».               |
+| Clipboard unavailable        | Fallback-сообщение с просьбой скопировать видимый URL вручную.                                         |
+| Internal server error        | Без stack trace; generic русское сообщение, подробность только в server log.                           |
 
 React state изменяется только при `mountedRef.current && !disposed`. Все async media/WebRTC paths проверяют текущую generation/session identity, чтобы поздний promise предыдущей попытки не менял новую сессию.
 
@@ -525,20 +525,20 @@ Vitest + React Testing Library в jsdom:
 
 ## 13. Risks & Mitigations
 
-| Риск | Митигация |
-|---|---|
-| Строгий NAT без TURN не соединяет отдельную пару | Явно документировать ограничение; не рушить другие peers/chat; TURN запрещён scope. |
-| Offer collision | Только newcomer создаёт initial offers; peer uniqueness через `Map`. |
-| ICE до SDP | Per-peer pending queue и flush после remote description. |
-| Camera `stop()` вызывает `onended` | Intentional-stop guard и единый идемпотентный update path. |
-| `room:leave` почти одновременно с disconnect | Единый server remove path с membership guard. |
-| Поздние async callbacks после unmount/retry | disposed/mounted refs и session generation token. |
-| Browser autoplay | Перехват rejected `play()` и явная кнопка пользовательского жеста. |
-| Permission одного устройства отклонён | Независимые media requests; join по фактическим tracks. |
-| In-memory single process | Задокументировать отсутствие горизонтального масштабирования и потерю комнат при restart. |
-| История растёт в долгой комнате | 1000 символов на сообщение; room lifetime cleanup. Дополнительное усечение противоречило бы полной истории текущей сессии. |
-| Целевые browser/media свойства нельзя надёжно проверить в jsdom | Ручной multi-browser WebRTC checklist без ложных заявлений об автоматической проверке. |
-| Node.js скрыт ограниченным PATH песочницы | Node.js 20.19.4 и npm 10.8.2 подтверждены вне песочницы; обязательные команды запускать в разрешённом окружении и фиксировать реальные результаты. |
+| Риск                                                            | Митигация                                                                                                                                          |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Строгий NAT без TURN не соединяет отдельную пару                | Явно документировать ограничение; не рушить другие peers/chat; TURN запрещён scope.                                                                |
+| Offer collision                                                 | Только newcomer создаёт initial offers; peer uniqueness через `Map`.                                                                               |
+| ICE до SDP                                                      | Per-peer pending queue и flush после remote description.                                                                                           |
+| Camera `stop()` вызывает `onended`                              | Intentional-stop guard и единый идемпотентный update path.                                                                                         |
+| `room:leave` почти одновременно с disconnect                    | Единый server remove path с membership guard.                                                                                                      |
+| Поздние async callbacks после unmount/retry                     | disposed/mounted refs и session generation token.                                                                                                  |
+| Browser autoplay                                                | Перехват rejected `play()` и явная кнопка пользовательского жеста.                                                                                 |
+| Permission одного устройства отклонён                           | Независимые media requests; join по фактическим tracks.                                                                                            |
+| In-memory single process                                        | Задокументировать отсутствие горизонтального масштабирования и потерю комнат при restart.                                                          |
+| История растёт в долгой комнате                                 | 1000 символов на сообщение; room lifetime cleanup. Дополнительное усечение противоречило бы полной истории текущей сессии.                         |
+| Целевые browser/media свойства нельзя надёжно проверить в jsdom | Ручной multi-browser WebRTC checklist без ложных заявлений об автоматической проверке.                                                             |
+| Node.js скрыт ограниченным PATH песочницы                       | Node.js 20.19.4 и npm 10.8.2 подтверждены вне песочницы; обязательные команды запускать в разрешённом окружении и фиксировать реальные результаты. |
 
 ## 14. Open Questions / TBD
 
@@ -550,3 +550,4 @@ Vitest + React Testing Library в jsdom:
 - HTTP-проверка production SPA fallback для прямого URL комнаты;
 - ручная проверка настоящего WebRTC/media в поддерживаемых браузерах;
 - Git-аудит секретов возможен только если рабочая папка будет инициализирована как Git repository.
+
