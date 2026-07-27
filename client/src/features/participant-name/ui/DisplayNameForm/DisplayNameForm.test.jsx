@@ -6,7 +6,7 @@ import { DisplayNameForm } from './DisplayNameForm';
 const FORM_PROPS = {
     description: 'Описание формы',
     fieldId: 'participant-name',
-    placeholder: 'Например, Анна',
+    placeholder: 'Введите имя',
     submitLabel: 'Продолжить',
     title: 'Представьтесь',
 };
