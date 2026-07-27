@@ -511,7 +511,7 @@ export const createRoomSessionController = ({
                 participants,
                 messages,
             });
-            void publishMediaState({
+            publishMediaState({
                 attemptSocket: socket,
                 attemptGeneration,
             });
