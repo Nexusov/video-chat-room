@@ -1,6 +1,7 @@
 import {
     CHAT_MESSAGE_MAX_LENGTH,
     DISPLAY_NAME_MAX_LENGTH,
+    DISPLAY_NAME_MIN_LENGTH,
     ROOM_ID_MAX_LENGTH,
 } from '../config/constants';
 
@@ -38,10 +39,15 @@ export const validateDisplayName = (value) => {
         });
     }
 
-    if (getCharacterCount(normalizedValue) > DISPLAY_NAME_MAX_LENGTH) {
+    const displayNameLength = getCharacterCount(normalizedValue);
+    const hasValidLength =
+        displayNameLength >= DISPLAY_NAME_MIN_LENGTH &&
+        displayNameLength <= DISPLAY_NAME_MAX_LENGTH;
+
+    if (!hasValidLength) {
         return createInvalidResult({
             value: normalizedValue,
-            error: `Имя должно содержать не более ${DISPLAY_NAME_MAX_LENGTH} символов.`,
+            error: `Имя должно содержать от ${DISPLAY_NAME_MIN_LENGTH} до ${DISPLAY_NAME_MAX_LENGTH} символов.`,
         });
     }
 

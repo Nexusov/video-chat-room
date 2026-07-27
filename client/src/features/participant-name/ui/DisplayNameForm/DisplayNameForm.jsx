@@ -1,5 +1,5 @@
 import cn from 'classnames';
-import { DISPLAY_NAME_MAX_LENGTH } from '../../../../shared/config';
+import { DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MIN_LENGTH } from '../../../../shared/config';
 import { Button } from '../../../../shared/ui/Button';
 import { FormField } from '../../../../shared/ui/FormField';
 import { useDisplayNameForm } from '../../hooks/useDisplayNameForm';
@@ -39,6 +39,7 @@ export const DisplayNameForm = ({
                 id={fieldId}
                 label={DISPLAY_NAME_LABEL}
                 maxLength={DISPLAY_NAME_MAX_LENGTH}
+                minLength={DISPLAY_NAME_MIN_LENGTH}
                 onChange={handleNameChange}
                 placeholder={placeholder}
                 value={displayName}

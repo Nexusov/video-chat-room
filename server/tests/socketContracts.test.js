@@ -3,6 +3,7 @@ import { SOCKET_EVENTS as ClientSocketEvents } from '../../client/src/shared/api
 import {
     CHAT_MESSAGE_MAX_LENGTH as CLIENT_CHAT_MESSAGE_MAX_LENGTH,
     DISPLAY_NAME_MAX_LENGTH as CLIENT_DISPLAY_NAME_MAX_LENGTH,
+    DISPLAY_NAME_MIN_LENGTH as CLIENT_DISPLAY_NAME_MIN_LENGTH,
     ROOM_ID_MAX_LENGTH as CLIENT_ROOM_ID_MAX_LENGTH,
     ROOM_PARTICIPANT_LIMIT as CLIENT_ROOM_PARTICIPANT_LIMIT,
 } from '../../client/src/shared/config/limits.js';
@@ -10,6 +11,7 @@ import { CLIENT_ERROR_CODE } from '../../client/src/shared/config/roomSession.js
 import {
     CHAT_MESSAGE_MAX_LENGTH,
     DISPLAY_NAME_MAX_LENGTH,
+    DISPLAY_NAME_MIN_LENGTH,
     ROOM_ID_MAX_LENGTH,
     ROOM_PARTICIPANT_LIMIT,
 } from '../src/constants/appLimits.js';
@@ -30,12 +32,18 @@ describe('client and server Socket.io contracts', () => {
 
     it('uses identical shared limits and client-visible error codes', () => {
         expect({
-            displayName: DISPLAY_NAME_MAX_LENGTH,
+            displayName: {
+                minimum: DISPLAY_NAME_MIN_LENGTH,
+                maximum: DISPLAY_NAME_MAX_LENGTH,
+            },
             chatMessage: CHAT_MESSAGE_MAX_LENGTH,
             roomId: ROOM_ID_MAX_LENGTH,
             participants: ROOM_PARTICIPANT_LIMIT,
         }).toEqual({
-            displayName: CLIENT_DISPLAY_NAME_MAX_LENGTH,
+            displayName: {
+                minimum: CLIENT_DISPLAY_NAME_MIN_LENGTH,
+                maximum: CLIENT_DISPLAY_NAME_MAX_LENGTH,
+            },
             chatMessage: CLIENT_CHAT_MESSAGE_MAX_LENGTH,
             roomId: CLIENT_ROOM_ID_MAX_LENGTH,
             participants: CLIENT_ROOM_PARTICIPANT_LIMIT,
@@ -44,3 +52,4 @@ describe('client and server Socket.io contracts', () => {
         expect(SocketErrorCodes.INTERNAL_ERROR).toBe(CLIENT_ERROR_CODE.INTERNAL_ERROR);
     });
 });
+

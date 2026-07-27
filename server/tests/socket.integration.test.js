@@ -95,7 +95,10 @@ describe('Socket.io room integration', () => {
 
     it('joins successfully with canonical participant identity', async () => {
         const socket = await connectClient();
-        const acknowledgement = await joinClient({ socket, displayName: ' Алекс ' });
+        const acknowledgement = await joinClient({
+            socket,
+            displayName: ' Алекс ',
+        });
 
         expect(acknowledgement.ok).toBe(true);
         expect(acknowledgement.data.selfParticipantId).toBe(socket.id);
@@ -107,6 +110,14 @@ describe('Socket.io room integration', () => {
                 videoEnabled: true,
             },
         ]);
+    });
+
+    it('rejects a one-character display name at the Socket.io boundary', async () => {
+        const socket = await connectClient();
+        const acknowledgement = await joinClient({ socket, displayName: 'A' });
+
+        expect(acknowledgement.error.code).toBe(SocketErrorCodes.VALIDATION_ERROR);
+        expect(server.roomService.getRoomCount()).toBe(0);
     });
 
     it.each([
@@ -187,14 +198,21 @@ describe('Socket.io room integration', () => {
 
     it('returns the participant list and complete existing history on join', async () => {
         const firstSocket = await connectClient();
-        await joinClient({ firstSocket, socket: firstSocket, displayName: 'Алекс' });
+        await joinClient({
+            firstSocket,
+            socket: firstSocket,
+            displayName: 'Алекс',
+        });
         await emitWithAcknowledgement({
             socket: firstSocket,
             eventName: SocketEvents.CHAT_SEND,
             payload: { text: 'Сообщение до входа' },
         });
         const secondSocket = await connectClient();
-        const secondJoin = await joinClient({ socket: secondSocket, displayName: 'Мария' });
+        const secondJoin = await joinClient({
+            socket: secondSocket,
+            displayName: 'Мария',
+        });
 
         expect(secondJoin.data.existingParticipants).toHaveLength(1);
         expect(secondJoin.data.participants).toHaveLength(2);
@@ -221,7 +239,10 @@ describe('Socket.io room integration', () => {
         }
 
         const fifthSocket = await connectClient();
-        const rejectedJoin = await joinClient({ socket: fifthSocket, displayName: 'Участник 5' });
+        const rejectedJoin = await joinClient({
+            socket: fifthSocket,
+            displayName: 'Участник 5',
+        });
 
         expect(rejectedJoin).toEqual({
             ok: false,
@@ -241,7 +262,10 @@ describe('Socket.io room integration', () => {
             participantNumber += 1
         ) {
             const socket = await connectClient();
-            await joinClient({ socket, displayName: `Участник ${participantNumber}` });
+            await joinClient({
+                socket,
+                displayName: `Участник ${participantNumber}`,
+            });
         }
 
         const firstContender = await connectClient();
@@ -307,7 +331,10 @@ describe('Socket.io room integration', () => {
         ) {
             const socket = await connectClient();
             sockets.push(socket);
-            await joinClient({ socket, displayName: `Участник ${participantNumber}` });
+            await joinClient({
+                socket,
+                displayName: `Участник ${participantNumber}`,
+            });
         }
 
         const leaveEvents = [];
@@ -364,7 +391,10 @@ describe('Socket.io room integration', () => {
         ) {
             const socket = await connectClient();
             sockets.push(socket);
-            await joinClient({ socket, displayName: `Участник ${participantNumber}` });
+            await joinClient({
+                socket,
+                displayName: `Участник ${participantNumber}`,
+            });
         }
 
         const returningSocket = sockets[ROOM_CAPACITY - 1];
@@ -418,7 +448,11 @@ describe('Socket.io room integration', () => {
 
     it('deletes the room after the final participant disconnects', async () => {
         const socket = await connectClient();
-        await joinClient({ socket, roomId: 'temporary-room', displayName: 'Последний' });
+        await joinClient({
+            socket,
+            roomId: 'temporary-room',
+            displayName: 'Последний',
+        });
 
         socket.disconnect();
         await settleEvents();
@@ -430,8 +464,16 @@ describe('Socket.io room integration', () => {
     it('rejects cross-room signaling without relaying the offer', async () => {
         const sourceSocket = await connectClient();
         const targetSocket = await connectClient();
-        await joinClient({ socket: sourceSocket, roomId: 'first-room', displayName: 'Источник' });
-        await joinClient({ socket: targetSocket, roomId: 'second-room', displayName: 'Цель' });
+        await joinClient({
+            socket: sourceSocket,
+            roomId: 'first-room',
+            displayName: 'Источник',
+        });
+        await joinClient({
+            socket: targetSocket,
+            roomId: 'second-room',
+            displayName: 'Цель',
+        });
         const offerListener = vi.fn();
         targetSocket.on(SocketEvents.WEBRTC_OFFER, offerListener);
 
@@ -579,7 +621,10 @@ describe('Socket.io room integration', () => {
             const targetSocket = await connectClient();
             await joinClient({ socket: sourceSocket, displayName: 'Источник' });
             await joinClient({ socket: targetSocket, displayName: 'Цель' });
-            const relayedEventPromise = waitForEvent({ socket: targetSocket, eventName });
+            const relayedEventPromise = waitForEvent({
+                socket: targetSocket,
+                eventName,
+            });
             const acknowledgementPromise = emitWithAcknowledgement({
                 socket: sourceSocket,
                 eventName,
@@ -666,3 +711,4 @@ describe('Socket.io room integration', () => {
         });
     });
 });
+

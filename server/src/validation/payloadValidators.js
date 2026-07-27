@@ -1,6 +1,7 @@
 import {
     CHAT_MESSAGE_MAX_LENGTH,
     DISPLAY_NAME_MAX_LENGTH,
+    DISPLAY_NAME_MIN_LENGTH,
     ICE_CANDIDATE_MAX_LENGTH,
     ICE_FIELD_MAX_LENGTH,
     PARTICIPANT_ID_MAX_LENGTH,
@@ -37,7 +38,9 @@ const createFailureResult = ({ message, errorCode = SocketErrorCodes.VALIDATION_
 /** Validates and normalizes a room identifier */
 export const validateRoomId = (roomId) => {
     if (typeof roomId !== 'string') {
-        return createFailureResult({ message: 'Некорректный идентификатор комнаты' });
+        return createFailureResult({
+            message: 'Некорректный идентификатор комнаты',
+        });
     }
 
     const normalizedRoomId = roomId.trim();
@@ -45,7 +48,9 @@ export const validateRoomId = (roomId) => {
     const isValidLength = roomIdLength >= 1 && roomIdLength <= ROOM_ID_MAX_LENGTH;
 
     if (!isValidLength || !ROOM_ID_PATTERN.test(normalizedRoomId)) {
-        return createFailureResult({ message: 'Некорректный идентификатор комнаты' });
+        return createFailureResult({
+            message: 'Некорректный идентификатор комнаты',
+        });
     }
 
     return createSuccessResult(normalizedRoomId);
@@ -59,10 +64,14 @@ export const validateDisplayName = (displayName) => {
 
     const normalizedDisplayName = displayName.trim();
     const displayNameLength = getCharacterCount(normalizedDisplayName);
-    const isValidLength = displayNameLength >= 1 && displayNameLength <= DISPLAY_NAME_MAX_LENGTH;
+    const isValidLength =
+        displayNameLength >= DISPLAY_NAME_MIN_LENGTH &&
+        displayNameLength <= DISPLAY_NAME_MAX_LENGTH;
 
     if (!isValidLength) {
-        return createFailureResult({ message: 'Имя должно содержать от 1 до 30 символов' });
+        return createFailureResult({
+            message: `Имя должно содержать от ${DISPLAY_NAME_MIN_LENGTH} до ${DISPLAY_NAME_MAX_LENGTH} символов`,
+        });
     }
 
     if (!DISPLAY_NAME_PATTERN.test(normalizedDisplayName)) {
@@ -115,7 +124,9 @@ export const validateJoinPayload = (payload) => {
         typeof payload.audioEnabled === 'boolean' && typeof payload.videoEnabled === 'boolean';
 
     if (!hasValidMediaState) {
-        return createFailureResult({ message: 'Некорректное состояние камеры или микрофона' });
+        return createFailureResult({
+            message: 'Некорректное состояние камеры или микрофона',
+        });
     }
 
     return createSuccessResult({
@@ -138,14 +149,18 @@ export const validateLeavePayload = (payload) => {
 /** Validates a complete participant media-state update */
 export const validateMediaUpdatePayload = (payload) => {
     if (!isObjectPayload(payload)) {
-        return createFailureResult({ message: 'Некорректное состояние камеры или микрофона' });
+        return createFailureResult({
+            message: 'Некорректное состояние камеры или микрофона',
+        });
     }
 
     const hasValidMediaState =
         typeof payload.audioEnabled === 'boolean' && typeof payload.videoEnabled === 'boolean';
 
     if (!hasValidMediaState) {
-        return createFailureResult({ message: 'Некорректное состояние камеры или микрофона' });
+        return createFailureResult({
+            message: 'Некорректное состояние камеры или микрофона',
+        });
     }
 
     return createSuccessResult({
@@ -172,7 +187,9 @@ export const validateChatPayload = (payload) => {
 /** Validates an internal Socket.io participant identifier */
 const validateParticipantId = (participantId) => {
     if (typeof participantId !== 'string') {
-        return createFailureResult({ message: 'Некорректный получатель WebRTC-сигнала' });
+        return createFailureResult({
+            message: 'Некорректный получатель WebRTC-сигнала',
+        });
     }
 
     const normalizedParticipantId = participantId.trim();
@@ -181,7 +198,9 @@ const validateParticipantId = (participantId) => {
         participantIdLength >= 1 && participantIdLength <= PARTICIPANT_ID_MAX_LENGTH;
 
     if (!isValidLength) {
-        return createFailureResult({ message: 'Некорректный получатель WebRTC-сигнала' });
+        return createFailureResult({
+            message: 'Некорректный получатель WebRTC-сигнала',
+        });
     }
 
     return createSuccessResult(normalizedParticipantId);
@@ -190,7 +209,9 @@ const validateParticipantId = (participantId) => {
 /** Validates an offer or answer session description */
 const validateSessionDescription = ({ description, expectedType }) => {
     if (!isObjectPayload(description)) {
-        return createFailureResult({ message: 'Некорректное описание WebRTC-сессии' });
+        return createFailureResult({
+            message: 'Некорректное описание WebRTC-сессии',
+        });
     }
 
     if (description.type !== expectedType) {
@@ -206,7 +227,9 @@ const validateSessionDescription = ({ description, expectedType }) => {
         description.sdp.length <= SESSION_DESCRIPTION_MAX_LENGTH;
 
     if (!hasValidDescription) {
-        return createFailureResult({ message: 'Некорректное описание WebRTC-сессии' });
+        return createFailureResult({
+            message: 'Некорректное описание WebRTC-сессии',
+        });
     }
 
     return createSuccessResult({ type: expectedType, sdp: description.sdp });
