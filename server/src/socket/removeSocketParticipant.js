@@ -27,8 +27,8 @@ export const removeSocketParticipant = async ({
         await socket.leave(socketRoomName);
     } catch (error) {
         socketLeaveFailed = true;
-        logger.warn('Не удалось покинуть внутреннюю Socket.io-комнату', {
-            message: error instanceof Error ? error.message : 'Неизвестная ошибка',
+        logger.warn('Failed to leave internal Socket.IO room', {
+            message: error instanceof Error ? error.message : 'Unknown error',
         });
     }
 

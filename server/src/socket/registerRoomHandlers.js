@@ -68,7 +68,9 @@ const requireActiveRoomParticipant = ({ socket, acknowledge }) => {
 
     sendAcknowledgement({
         acknowledge,
-        response: createErrorAcknowledgement({ errorCode: SocketErrorCodes.NOT_JOINED }),
+        response: createErrorAcknowledgement({
+            errorCode: SocketErrorCodes.NOT_JOINED,
+        }),
     });
 
     return false;
@@ -102,8 +104,8 @@ const leavePendingSocketRoom = async ({ socket, pendingRoomJoin, logger }) => {
 
         return false;
     } catch (error) {
-        logger.warn('Не удалось отменить незавершённый вход в Socket.io-комнату', {
-            message: error instanceof Error ? error.message : 'Неизвестная ошибка',
+        logger.warn('Failed to roll back pending Socket.IO room join', {
+            message: error instanceof Error ? error.message : 'Unknown error',
         });
 
         return true;
@@ -124,13 +126,15 @@ const scheduleForcedSocketDisconnect = (socket) => {
 
 /** Logs an internal handler error without logging incoming sensitive payloads */
 const handleInternalError = ({ error, eventName, acknowledge, logger }) => {
-    logger.error('Ошибка обработчика Socket.io', {
+    logger.error('Socket.IO handler error', {
         eventName,
-        message: error instanceof Error ? error.message : 'Неизвестная ошибка',
+        message: error instanceof Error ? error.message : 'Unknown error',
     });
     sendAcknowledgement({
         acknowledge,
-        response: createErrorAcknowledgement({ errorCode: SocketErrorCodes.INTERNAL_ERROR }),
+        response: createErrorAcknowledgement({
+            errorCode: SocketErrorCodes.INTERNAL_ERROR,
+        }),
     });
 };
 
@@ -159,8 +163,7 @@ const createJoinHandler = ({ socket, roomService, logger }) => {
             return;
         }
 
-        const canStartJoin =
-            socket.data.roomLifecycleState === SocketRoomLifecycleState.IDLE;
+        const canStartJoin = socket.data.roomLifecycleState === SocketRoomLifecycleState.IDLE;
 
         if (!canStartJoin) {
             sendAcknowledgement({
@@ -185,7 +188,9 @@ const createJoinHandler = ({ socket, roomService, logger }) => {
             socket.data.roomLifecycleState = SocketRoomLifecycleState.IDLE;
             sendAcknowledgement({
                 acknowledge,
-                response: createErrorAcknowledgement({ errorCode: joinResult.errorCode }),
+                response: createErrorAcknowledgement({
+                    errorCode: joinResult.errorCode,
+                }),
             });
 
             return;
@@ -228,8 +233,7 @@ const createJoinHandler = ({ socket, roomService, logger }) => {
         }
 
         const isCurrentJoin =
-            socket.connected &&
-            socket.data.roomLifecycleState === SocketRoomLifecycleState.JOINING;
+            socket.connected && socket.data.roomLifecycleState === SocketRoomLifecycleState.JOINING;
 
         if (!isCurrentJoin) {
             rollbackPendingRoomJoin({ socket, roomService });
@@ -290,13 +294,15 @@ const createLeaveHandler = ({ socketServer, socket, roomService, logger }) => {
         }
 
         if (socket.data.roomLifecycleState === SocketRoomLifecycleState.LEAVING) {
-            sendAcknowledgement({ acknowledge, response: createSuccessAcknowledgement() });
+            sendAcknowledgement({
+                acknowledge,
+                response: createSuccessAcknowledgement(),
+            });
 
             return;
         }
 
-        const wasJoining =
-            socket.data.roomLifecycleState === SocketRoomLifecycleState.JOINING;
+        const wasJoining = socket.data.roomLifecycleState === SocketRoomLifecycleState.JOINING;
         socket.data.roomLifecycleState = SocketRoomLifecycleState.LEAVING;
         let removalResult;
 
@@ -329,7 +335,10 @@ const createLeaveHandler = ({ socketServer, socket, roomService, logger }) => {
             ? SocketRoomLifecycleState.LEAVING
             : SocketRoomLifecycleState.IDLE;
         socket.data.forceDisconnectPending = false;
-        sendAcknowledgement({ acknowledge, response: createSuccessAcknowledgement() });
+        sendAcknowledgement({
+            acknowledge,
+            response: createSuccessAcknowledgement(),
+        });
 
         if (shouldDisconnect) {
             scheduleForcedSocketDisconnect(socket);
@@ -360,7 +369,9 @@ const createChatHandler = ({ socketServer, socket, roomService }) => {
         if (!messageResult.ok) {
             sendAcknowledgement({
                 acknowledge,
-                response: createErrorAcknowledgement({ errorCode: messageResult.errorCode }),
+                response: createErrorAcknowledgement({
+                    errorCode: messageResult.errorCode,
+                }),
             });
 
             return;
@@ -371,7 +382,9 @@ const createChatHandler = ({ socketServer, socket, roomService }) => {
         });
         sendAcknowledgement({
             acknowledge,
-            response: createSuccessAcknowledgement({ message: messageResult.message }),
+            response: createSuccessAcknowledgement({
+                message: messageResult.message,
+            }),
         });
     };
 };
@@ -399,7 +412,9 @@ const createMediaUpdateHandler = ({ socket, roomService }) => {
         if (!updateResult.ok) {
             sendAcknowledgement({
                 acknowledge,
-                response: createErrorAcknowledgement({ errorCode: updateResult.errorCode }),
+                response: createErrorAcknowledgement({
+                    errorCode: updateResult.errorCode,
+                }),
             });
 
             return;
@@ -413,7 +428,10 @@ const createMediaUpdateHandler = ({ socket, roomService }) => {
                 audioEnabled,
                 videoEnabled,
             });
-        sendAcknowledgement({ acknowledge, response: createSuccessAcknowledgement() });
+        sendAcknowledgement({
+            acknowledge,
+            response: createSuccessAcknowledgement(),
+        });
     };
 };
 
@@ -426,7 +444,10 @@ const createSessionDescriptionHandler = ({
     eventName,
 }) => {
     return ({ payload, acknowledge }) => {
-        const validationResult = validateSessionDescriptionPayload({ payload, expectedType });
+        const validationResult = validateSessionDescriptionPayload({
+            payload,
+            expectedType,
+        });
 
         if (!validationResult.ok) {
             sendValidationFailure({ acknowledge, validationResult });
@@ -446,7 +467,9 @@ const createSessionDescriptionHandler = ({
         if (!targetResult.ok) {
             sendAcknowledgement({
                 acknowledge,
-                response: createErrorAcknowledgement({ errorCode: targetResult.errorCode }),
+                response: createErrorAcknowledgement({
+                    errorCode: targetResult.errorCode,
+                }),
             });
 
             return;
@@ -456,7 +479,10 @@ const createSessionDescriptionHandler = ({
             sourceParticipantId: socket.id,
             description: validationResult.value.description,
         });
-        sendAcknowledgement({ acknowledge, response: createSuccessAcknowledgement() });
+        sendAcknowledgement({
+            acknowledge,
+            response: createSuccessAcknowledgement(),
+        });
     };
 };
 
@@ -483,7 +509,9 @@ const createIceCandidateHandler = ({ socketServer, socket, roomService }) => {
         if (!targetResult.ok) {
             sendAcknowledgement({
                 acknowledge,
-                response: createErrorAcknowledgement({ errorCode: targetResult.errorCode }),
+                response: createErrorAcknowledgement({
+                    errorCode: targetResult.errorCode,
+                }),
             });
 
             return;
@@ -493,7 +521,10 @@ const createIceCandidateHandler = ({ socketServer, socket, roomService }) => {
             sourceParticipantId: socket.id,
             candidate: validationResult.value.candidate,
         });
-        sendAcknowledgement({ acknowledge, response: createSuccessAcknowledgement() });
+        sendAcknowledgement({
+            acknowledge,
+            response: createSuccessAcknowledgement(),
+        });
     };
 };
 
@@ -552,8 +583,7 @@ export const registerRoomHandlers = ({ socketServer, socket, roomService, logger
     });
 
     socket.on(SocketEvents.DISCONNECT, async () => {
-        const wasJoining =
-            socket.data.roomLifecycleState === SocketRoomLifecycleState.JOINING;
+        const wasJoining = socket.data.roomLifecycleState === SocketRoomLifecycleState.JOINING;
         socket.data.roomLifecycleState = SocketRoomLifecycleState.LEAVING;
         const pendingRoomJoin = wasJoining
             ? rollbackPendingRoomJoin({ socket, roomService })
@@ -563,11 +593,16 @@ export const registerRoomHandlers = ({ socketServer, socket, roomService, logger
             if (wasJoining) {
                 await leavePendingSocketRoom({ socket, pendingRoomJoin, logger });
             } else {
-                await removeSocketParticipant({ socketServer, socket, roomService, logger });
+                await removeSocketParticipant({
+                    socketServer,
+                    socket,
+                    roomService,
+                    logger,
+                });
             }
         } catch (error) {
-            logger.error('Ошибка удаления отключившегося участника', {
-                message: error instanceof Error ? error.message : 'Неизвестная ошибка',
+            logger.error('Failed to remove disconnected participant', {
+                message: error instanceof Error ? error.message : 'Unknown error',
             });
         } finally {
             socket.data.roomLifecycleState = SocketRoomLifecycleState.IDLE;
@@ -575,3 +610,4 @@ export const registerRoomHandlers = ({ socketServer, socket, roomService, logger
         }
     });
 };
+

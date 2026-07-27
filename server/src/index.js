@@ -11,13 +11,13 @@ const shutdown = async (signal) => {
     }
 
     shutdownStarted = true;
-    console.info(`Получен ${signal}. Сервер завершает работу.`);
+    console.info(`Received ${signal}. Server is shutting down.`);
 
     try {
         await server.stop();
     } catch (error) {
-        console.error('Не удалось корректно остановить сервер', {
-            message: error instanceof Error ? error.message : 'Неизвестная ошибка',
+        console.error('Failed to stop server gracefully', {
+            message: error instanceof Error ? error.message : 'Unknown error',
         });
         process.exitCode = EXIT_FAILURE_CODE;
     }
@@ -29,20 +29,20 @@ const startApplication = async () => {
         const address = await server.start();
         const listeningPort =
             typeof address === 'object' && address ? address.port : server.runtimeConfig.port;
-        console.info(`Сервер запущен на порту ${listeningPort}`);
+        console.info(`Server started on port ${listeningPort}`);
     } catch (error) {
-        console.error('Не удалось запустить сервер', {
-            message: error instanceof Error ? error.message : 'Неизвестная ошибка',
+        console.error('Failed to start server', {
+            message: error instanceof Error ? error.message : 'Unknown error',
         });
         process.exitCode = EXIT_FAILURE_CODE;
     }
 };
 
 process.once('SIGINT', () => {
-    void shutdown('SIGINT');
+    shutdown('SIGINT');
 });
 process.once('SIGTERM', () => {
-    void shutdown('SIGTERM');
+    shutdown('SIGTERM');
 });
 
 await startApplication();
