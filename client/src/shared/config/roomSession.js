@@ -1,0 +1,22 @@
+export const ROOM_SESSION_STATUS = Object.freeze({
+  IDLE: 'idle',
+  JOINING: 'joining',
+  ACTIVE: 'active',
+  ROOM_FULL: 'room-full',
+  UNSUPPORTED: 'unsupported',
+  SERVER_UNAVAILABLE: 'server-unavailable',
+  CONNECTION_LOST: 'connection-lost',
+  LEAVING: 'leaving',
+  LEFT: 'left',
+});
+
+export const CLIENT_ERROR_CODE = Object.freeze({
+  INVALID_INPUT: 'INVALID_INPUT',
+  INVALID_STATE: 'INVALID_STATE',
+  ROOM_FULL: 'ROOM_FULL',
+  UNSUPPORTED: 'UNSUPPORTED',
+  SERVER_UNAVAILABLE: 'SERVER_UNAVAILABLE',
+  CONNECTION_LOST: 'CONNECTION_LOST',
+  REQUEST_TIMEOUT: 'REQUEST_TIMEOUT',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+});

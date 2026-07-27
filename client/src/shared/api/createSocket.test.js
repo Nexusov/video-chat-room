@@ -10,9 +10,11 @@ describe('createSocket', () => {
     const result = createSocket({ socketFactory });
 
     expect(result).toBe(socket);
-    expect(socketFactory).toHaveBeenCalledWith(expect.objectContaining({
-      autoConnect: false,
-      reconnection: false,
-    }));
+    expect(socketFactory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        autoConnect: false,
+        reconnection: false,
+      }),
+    );
   });
 });

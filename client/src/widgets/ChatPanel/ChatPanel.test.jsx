@@ -1,8 +1,18 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { CHAT_MESSAGE_MAX_LENGTH } from '../../shared/config';
 import { ChatPanel } from './ChatPanel';
 
 describe('ChatPanel', () => {
+  it('uses the configured message-length limit', () => {
+    render(<ChatPanel messages={[]} onSendMessage={vi.fn()} />);
+
+    expect(screen.getByLabelText('Сообщение')).toHaveAttribute(
+      'maxlength',
+      String(CHAT_MESSAGE_MAX_LENGTH),
+    );
+  });
+
   it('rejects a whitespace-only message', () => {
     const sendMessage = vi.fn();
 

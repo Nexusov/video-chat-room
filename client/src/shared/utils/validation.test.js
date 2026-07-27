@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHAT_MESSAGE_MAX_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '../config/constants';
+import {
+  CHAT_MESSAGE_MAX_LENGTH,
+  DISPLAY_NAME_MAX_LENGTH,
+} from '../config/constants';
 import { formatLocalTime } from './formatLocalTime';
-import { validateChatMessage, validateDisplayName, validateRoomId } from './validation';
+import {
+  validateChatMessage,
+  validateDisplayName,
+  validateRoomId,
+} from './validation';
 
 describe('client validators', () => {
   it('trims and accepts Unicode display names', () => {
@@ -16,7 +23,9 @@ describe('client validators', () => {
   it('rejects empty, malformed, and oversized display names', () => {
     expect(validateDisplayName('   ').isValid).toBe(false);
     expect(validateDisplayName('Анна@').isValid).toBe(false);
-    expect(validateDisplayName('а'.repeat(DISPLAY_NAME_MAX_LENGTH + 1)).isValid).toBe(false);
+    expect(
+      validateDisplayName('а'.repeat(DISPLAY_NAME_MAX_LENGTH + 1)).isValid,
+    ).toBe(false);
   });
 
   it('counts Unicode code points consistently with the server', () => {
@@ -37,7 +46,9 @@ describe('formatLocalTime', () => {
   it('formats an epoch value as local HH:MM', () => {
     const localTimestamp = new Date(2026, 0, 2, 9, 5).getTime();
 
-    expect(formatLocalTime({ timestamp: localTimestamp, locale: 'ru-RU' })).toBe('09:05');
+    expect(
+      formatLocalTime({ timestamp: localTimestamp, locale: 'ru-RU' }),
+    ).toBe('09:05');
   });
 
   it('returns an empty string for an invalid timestamp', () => {

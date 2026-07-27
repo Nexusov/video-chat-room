@@ -1,6 +1,7 @@
 .page {
   display: grid;
   min-height: 100vh;
+  min-height: 100dvh;
   padding: $space-7;
   background-color: $color-page;
   place-items: center;
@@ -9,33 +10,6 @@
 .card {
   @include surface;
 
-  display: grid;
   width: min(30rem, 100%);
   padding: $space-7;
-  gap: $space-5;
-}
-
-.heading {
-  display: grid;
-  gap: $space-2;
-
-  h1,
-  p {
-    margin: 0;
-  }
-
-  h1 {
-    @include text-heading-medium;
-  }
-
-  p:not(.eyebrow) {
-    color: $color-text-muted;
-  }
-}
-
-.eyebrow {
-  @include text-small;
-
-  color: $color-primary-hover;
-  font-weight: 700;
 }

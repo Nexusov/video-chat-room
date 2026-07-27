@@ -1,50 +1,31 @@
+import { ROOM_PARTICIPANT_LIMIT } from '../../shared/config';
+import { ParticipantListItem } from './ui/ParticipantListItem/ParticipantListItem';
+import { getParticipantViewModel } from './utils/getParticipantViewModel';
 import styles from './ParticipantsPanel.module.scss';
 
-/** Live participant list with microphone and camera states. */
-export const ParticipantsPanel = ({ participants, selfParticipantId }) => (
-  <section className={styles.panel}>
-    <header className={styles.header}>
-      <h2>Участники</h2>
-      <span aria-label={`${participants.length} участников`}>
-        {participants.length}/4
-      </span>
-    </header>
-    <ul className={styles.list}>
-      {participants.map(
-        ({ id, displayName, audioEnabled, videoEnabled }) => {
-          const participantLabel =
-            id === selfParticipantId ? `${displayName} (Вы)` : displayName;
-          const microphoneLabel = audioEnabled
-            ? 'Микрофон включён'
-            : 'Микрофон выключен';
-          const cameraLabel = videoEnabled
-            ? 'Камера включена'
-            : 'Камера выключена';
+/** Live participant list with microphone and camera states */
+export const ParticipantsPanel = ({ participants, selfParticipantId }) => {
+    const participantViewModels = participants.map((participant) =>
+        getParticipantViewModel({ participant, selfParticipantId }),
+    );
+    const participantCountLabel = `${participants.length} участников`;
+    const participantLimitLabel = `${participants.length}/${ROOM_PARTICIPANT_LIMIT}`;
 
-          return (
-            <li className={styles.participant} key={id}>
-              <span className={styles.avatar} aria-hidden="true">
-                {displayName.slice(0, 1).toLocaleUpperCase('ru-RU')}
-              </span>
-              <span className={styles.name}>{participantLabel}</span>
-              <span className={styles.media}>
-                <span
-                  className={audioEnabled ? styles.enabled : styles.disabled}
-                  title={microphoneLabel}
-                >
-                  {audioEnabled ? 'Микрофон' : 'Без микрофона'}
-                </span>
-                <span
-                  className={videoEnabled ? styles.enabled : styles.disabled}
-                  title={cameraLabel}
-                >
-                  {videoEnabled ? 'Камера' : 'Без камеры'}
-                </span>
-              </span>
-            </li>
-          );
-        },
-      )}
-    </ul>
-  </section>
-);
+    return (
+        <section className={styles.panel}>
+            <header className={styles.header}>
+                <h2>Участники</h2>
+                <span aria-label={participantCountLabel}>{participantLimitLabel}</span>
+            </header>
+            <ul className={styles.list}>
+                {participantViewModels.map((participantViewModel) => (
+                    <ParticipantListItem
+                        key={participantViewModel.id}
+                        participantViewModel={participantViewModel}
+                    />
+                ))}
+            </ul>
+        </section>
+    );
+};
+

@@ -1,0 +1,45 @@
+.participant {
+  display: grid;
+  padding: $space-2;
+  gap: $space-3;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  background-color: $color-surface-elevated-translucent;
+  border-radius: $radius-medium;
+}
+
+.avatar {
+  display: grid;
+  width: 2rem;
+  aspect-ratio: 1;
+  color: $color-page;
+  background-color: $color-primary;
+  border-radius: 50%;
+  font-weight: 750;
+  place-items: center;
+}
+
+.name {
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media {
+  display: grid;
+  gap: $space-1;
+  text-align: right;
+
+  span {
+    @include text-small;
+  }
+}
+
+.enabled {
+  color: $color-success;
+}
+
+.disabled {
+  color: $color-text-muted;
+}

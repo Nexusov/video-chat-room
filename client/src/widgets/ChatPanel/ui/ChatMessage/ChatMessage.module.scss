@@ -1,0 +1,44 @@
+.message {
+  position: relative;
+  display: grid;
+  padding: $space-3;
+  gap: $space-1;
+  background-color: $color-surface-elevated;
+  border-radius: $radius-medium;
+
+  strong {
+    @include text-small;
+
+    padding-right: $space-7;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  p {
+    @include text-small;
+
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  time {
+    @include text-small;
+
+    position: absolute;
+    top: $space-3;
+    right: $space-3;
+    color: $color-text-muted;
+  }
+}
+
+.systemMessage {
+  color: $color-text-muted;
+  background-color: transparent;
+  border: 0.0625rem dashed $color-border;
+
+  p {
+    padding-right: $space-7;
+  }
+}

@@ -1,0 +1,11 @@
+export const MEDIA_KIND = Object.freeze({
+  AUDIO: 'audio',
+  VIDEO: 'video',
+});
+
+export const MEDIA_WARNING_CODE = Object.freeze({
+  AUDIO_UNAVAILABLE: 'AUDIO_UNAVAILABLE',
+  VIDEO_UNAVAILABLE: 'VIDEO_UNAVAILABLE',
+  AUDIO_ENDED: 'AUDIO_ENDED',
+  VIDEO_ENDED: 'VIDEO_ENDED',
+});

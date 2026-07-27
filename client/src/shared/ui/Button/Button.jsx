@@ -1,23 +1,20 @@
-import classNames from 'classnames';
+import cn from 'classnames';
 import styles from './Button.module.scss';
 
-/** Reusable application button with consistent visual variants. */
+/** Reusable application button with consistent visual variants */
 export const Button = ({
-  children,
-  className = '',
-  variant = 'primary',
-  type = 'button',
-  ...buttonProps
+    children,
+    className = '',
+    variant = 'primary',
+    type = 'button',
+    ...buttonProps
 }) => {
-  const buttonClassName = classNames(
-    styles.button,
-    styles[variant],
-    className,
-  );
+    const buttonClassName = cn(styles.button, styles[variant], className);
 
-  return (
-    <button className={buttonClassName} type={type} {...buttonProps}>
-      {children}
-    </button>
-  );
+    return (
+        <button className={buttonClassName} type={type} {...buttonProps}>
+            {children}
+        </button>
+    );
 };
+

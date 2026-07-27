@@ -17,7 +17,9 @@ describe('StatusView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Повторить вход' }));
 
-    expect(screen.getByRole('heading', { name: 'Комната заполнена' })).toBeVisible();
+    expect(
+      screen.getByRole('heading', { name: 'Комната заполнена' }),
+    ).toBeVisible();
     expect(handleAction).toHaveBeenCalledOnce();
   });
 });

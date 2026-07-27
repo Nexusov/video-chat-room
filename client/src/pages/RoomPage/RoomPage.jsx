@@ -1,10 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { usePendingParticipant } from '../../app/model/PendingParticipantContext';
-import {
-  ROOM_SESSION_STATUS,
-  useRoomSession,
-} from '../../features/room-session';
+import { useRoomSession } from '../../features/room-session';
 import { validateRoomId } from '../../shared/utils';
 import { Notice } from '../../shared/ui/Notice';
 import { StatusView } from '../../shared/ui/StatusView';
@@ -13,22 +10,24 @@ import { ParticipantsPanel } from '../../widgets/ParticipantsPanel';
 import { RoomControls } from '../../widgets/RoomControls';
 import { VideoGrid } from '../../widgets/VideoGrid';
 import { NameGate } from './ui/NameGate/NameGate';
+import { RoomStatusView } from './ui/RoomStatusView/RoomStatusView';
+import { useAutoplayRecovery } from './hooks/useAutoplayRecovery';
+import {
+  DEFAULT_MEDIA_STATE,
+  EMPTY_PEER_ERRORS,
+  ROOM_PAGE_TEXT,
+  ROOM_STATUS_CONFIG,
+} from './constants';
+import { getDisplayedParticipants } from './utils/getDisplayedParticipants';
+import { normalizeMediaWarnings } from './utils/normalizeMediaWarnings';
+import { runSessionAction } from './utils/runSessionAction';
 import styles from './RoomPage.module.scss';
-
-const DEFAULT_MEDIA_STATE = {
-  audioEnabled: false,
-  videoEnabled: false,
-};
-
-const EMPTY_PEER_ERRORS = {};
-const AUTOPLAY_BLOCKED_ERROR_NAME = 'NotAllowedError';
-
+ */
 /** Active room page that maps session states onto explicit Russian UI. */
 export const RoomPage = () => {
   const navigate = useNavigate();
   const { roomId = '' } = useParams();
-  const { pendingParticipant, setPendingParticipant } =
-    usePendingParticipant();
+  const { pendingParticipant, setPendingParticipant } = usePendingParticipant();
   const roomValidation = validateRoomId(roomId);
   const isPendingParticipantForRoom =
     pendingParticipant?.roomId === roomValidation.value;
@@ -37,7 +36,7 @@ export const RoomPage = () => {
     : '';
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [actionError, setActionError] = useState('');
-  const [isAutoplayBlocked, setIsAutoplayBlocked] = useState(false);
+  const isMountedRef = useRef(true);
   const sessionRoomId = roomValidation.isValid ? roomValidation.value : '';
   const sessionDisplayName = roomValidation.isValid ? displayName : '';
   const {
@@ -65,30 +64,28 @@ export const RoomPage = () => {
   const safeMediaWarnings = mediaWarnings || [];
   const safeMediaState = mediaState || DEFAULT_MEDIA_STATE;
   const safePeerErrors = peerErrors || EMPTY_PEER_ERRORS;
-  const normalizedMediaWarnings = safeMediaWarnings.map(
-    (warning, warningIndex) => ({
-      key:
-        typeof warning === 'string'
-          ? `${warning}-${warningIndex}`
-          : `${warning.code}-${warningIndex}`,
-      message: typeof warning === 'string' ? warning : warning.message,
-    }),
-  );
-  const displayedParticipants = safeParticipants.map((participant) => {
-    if (participant.id !== selfParticipantId) {
-      return participant;
-    }
-
-    return {
-      ...participant,
-      ...safeMediaState,
-    };
+  const normalizedMediaWarnings = normalizeMediaWarnings(safeMediaWarnings);
+  const displayedParticipants = getDisplayedParticipants({
+    participants: safeParticipants,
+    selfParticipantId,
+    mediaState: safeMediaState,
   });
+  const { handleEnableSound, handlePlaybackBlocked, isAutoplayBlocked } =
+    useAutoplayRecovery({ onError: setActionError });
+  const shouldShowRoomStatus = Boolean(ROOM_STATUS_CONFIG[status]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []); */
 
   useEffect(() => {
     if (!isPendingParticipantForRoom) {
       return;
-    }
+    } */
 
     setPendingParticipant(null);
   }, [isPendingParticipantForRoom, setPendingParticipant]);
@@ -99,60 +96,25 @@ export const RoomPage = () => {
   };
 
   /** Runs a session action and exposes its error without hiding the room. */
-  const runSessionAction = async (action) => {
-    setActionError('');
-    const actionResult = await action();
-
-    if (!actionResult.ok) {
-      setActionError(actionResult.error.message);
-    }
-
-    return actionResult;
-  };
-
+  const runRoomAction = (action) =>
+    runSessionAction({ */
+      action,
+      isMounted: () => isMountedRef.current,
+      onClearError: () => setActionError(''), */
+      onError: setActionError,
+    });
+ */
   /** Retries a rejected or disconnected manual room entry. */
-  const handleRetry = () => runSessionAction(retry);
-
+  const handleRetry = () => runRoomAction(retry);
+ */
   /** Toggles the local microphone through the session controller. */
-  const handleToggleMicrophone = () => runSessionAction(toggleMicrophone);
-
+  const handleToggleMicrophone = () => runRoomAction(toggleMicrophone);
+ */
   /** Toggles the local camera through the session controller. */
-  const handleToggleCamera = () => runSessionAction(toggleCamera);
+  const handleToggleCamera = () => runRoomAction(toggleCamera);
 
   /** Performs idempotent room cleanup before showing the left state. */
-  const handleLeave = () => runSessionAction(leave);
-
-  /** Marks autoplay as blocked after a rejected media play request. */
-  const handlePlaybackBlocked = useCallback(() => {
-    setIsAutoplayBlocked(true);
-  }, []);
-
-  /** Retries all room media elements after an explicit user gesture. */
-  const handleEnableSound = async () => {
-    const mediaElements = Array.from(
-      document.querySelectorAll('[data-room-media]'),
-    );
-    const playbackResults = await Promise.allSettled(
-      mediaElements.map((mediaElement) => mediaElement.play()),
-    );
-    const isAutoplayStillBlocked = playbackResults.some(
-      ({ status: playbackStatus, reason }) => (
-        playbackStatus === 'rejected'
-        && reason?.name === AUTOPLAY_BLOCKED_ERROR_NAME
-      ),
-    );
-
-    if (isAutoplayStillBlocked) {
-      setActionError(
-        'Браузер по-прежнему блокирует воспроизведение. Проверьте настройки сайта.',
-      );
-
-      return;
-    }
-
-    setActionError('');
-    setIsAutoplayBlocked(false);
-  };
+  const handleLeave = () => runRoomAction(leave);
 
   /** Returns to the start page without preserving participant data. */
   const handleReturnHome = () => {
@@ -174,82 +136,13 @@ export const RoomPage = () => {
     return <NameGate onJoin={handleJoin} />;
   }
 
-  if (
-    status === ROOM_SESSION_STATUS.IDLE ||
-    status === ROOM_SESSION_STATUS.JOINING
-  ) {
+  if (shouldShowRoomStatus) {
     return (
-      <StatusView
-        description="Запрашиваем доступ к устройствам и подключаемся к комнате."
-        title="Подключение…"
-      />
-    );
-  }
-
-  if (status === ROOM_SESSION_STATUS.ROOM_FULL) {
-    return (
-      <StatusView
-        actionLabel="Повторить вход"
-        description={
-          error?.message || 'В комнате уже находятся четыре участника.'
-        }
-        onAction={handleRetry}
-        title="Комната заполнена"
-      />
-    );
-  }
-
-  if (status === ROOM_SESSION_STATUS.UNSUPPORTED) {
-    return (
-      <StatusView
-        actionLabel="На главную"
-        description="Откройте ссылку в актуальной версии Chrome, Firefox или Edge."
-        onAction={handleReturnHome}
-        title="WebRTC не поддерживается"
-      />
-    );
-  }
-
-  if (status === ROOM_SESSION_STATUS.SERVER_UNAVAILABLE) {
-    return (
-      <StatusView
-        actionLabel="Повторить подключение"
-        description={
-          error?.message || 'Сигнальный сервер сейчас недоступен.'
-        }
-        onAction={handleRetry}
-        title="Не удалось подключиться к серверу"
-      />
-    );
-  }
-
-  if (status === ROOM_SESSION_STATUS.CONNECTION_LOST) {
-    return (
-      <StatusView
-        actionLabel="Войти снова"
-        description="Соединение с комнатой завершено. Автоматическое переподключение отключено."
-        onAction={handleRetry}
-        title="Соединение прервано"
-      />
-    );
-  }
-
-  if (status === ROOM_SESSION_STATUS.LEAVING) {
-    return (
-      <StatusView
-        description="Останавливаем устройства и закрываем соединения."
-        title="Выходим из комнаты…"
-      />
-    );
-  }
-
-  if (status === ROOM_SESSION_STATUS.LEFT) {
-    return (
-      <StatusView
-        actionLabel="На главную"
-        description="Камера, микрофон и соединения этой вкладки остановлены."
-        onAction={handleReturnHome}
-        title="Вы вышли из комнаты"
+      <RoomStatusView
+        error={error}
+        onRetry={handleRetry}
+        onReturnHome={handleReturnHome}
+        status={status}
       />
     );
   }
@@ -273,10 +166,7 @@ export const RoomPage = () => {
               <Notice key={key}>{message}</Notice>
             ))}
             {isAutoplayBlocked ? (
-              <Notice>
-                Браузер заблокировал автозапуск звука. Нажмите «Включить
-                звук».
-              </Notice>
+              <Notice>{ROOM_PAGE_TEXT.AUTOPLAY_NOTICE}</Notice>
             ) : null}
             {actionError ? (
               <Notice role="alert" tone="error">

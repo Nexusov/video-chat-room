@@ -1,24 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import classNames from 'classnames';
+import cn from 'classnames';
 import { Button } from '../../shared/ui/Button';
+import { ROOM_CONTROL_ACTION, ROOM_CONTROL_TEXT } from './constants';
+import { usePendingRoomAction } from './hooks/usePendingRoomAction';
+import { copyRoomLink } from './utils/copyRoomLink';
 import styles from './RoomControls.module.scss';
 
-/** Copies text using a temporary selection when Clipboard API is unavailable. */
-const copyTextWithSelection = (text) => {
-    const textArea = document.createElement('textarea');
-    textArea.value = text;
-    textArea.setAttribute('readonly', '');
-    textArea.style.position = 'fixed';
-    textArea.style.opacity = '0';
-    document.body.append(textArea);
-    textArea.select();
-    const wasCopied = document.execCommand('copy');
-    textArea.remove();
-
-    return wasCopied;
-};
-
-/** Room actions for local media, invitation, sound, and leaving. */
+/** Room actions for local media, invitation, sound, and leaving */
 export const RoomControls = ({
     mediaState,
     onToggleMicrophone,
@@ -29,9 +17,10 @@ export const RoomControls = ({
 }) => {
     const mountedReference = useRef(true);
     const [copyStatus, setCopyStatus] = useState('');
-    const [pendingAction, setPendingAction] = useState('');
+    const { actionError, isActionPending, runPendingAction } = usePendingRoomAction();
     const microphoneLabel = mediaState.audioEnabled ? 'Выключить микрофон' : 'Включить микрофон';
     const cameraLabel = mediaState.videoEnabled ? 'Выключить камеру' : 'Включить камеру';
+    const statusMessage = actionError || copyStatus;
 
     useEffect(() => {
         mountedReference.current = true;
@@ -41,75 +30,43 @@ export const RoomControls = ({
         };
     }, []);
 
-    const runMediaAction = async ({ actionName, action }) => {
-        setPendingAction(actionName);
-
-        try {
-            await action();
-        } finally {
-            if (mountedReference.current) {
-                setPendingAction('');
-            }
-        }
-    };
-
     const handleMicrophoneClick = () => {
-        runMediaAction({
-            actionName: 'microphone',
+        void runPendingAction({
+            actionName: ROOM_CONTROL_ACTION.MICROPHONE,
             action: onToggleMicrophone,
         });
     };
 
     const handleCameraClick = () => {
-        runMediaAction({
-            actionName: 'camera',
+        void runPendingAction({
+            actionName: ROOM_CONTROL_ACTION.CAMERA,
             action: onToggleCamera,
         });
     };
 
     const handleCopyLink = async () => {
-        try {
-            let wasCopied = false;
+        const wasCopied = await copyRoomLink({ text: window.location.href });
 
-            if (navigator.clipboard?.writeText) {
-                try {
-                    await navigator.clipboard.writeText(window.location.href);
-                    wasCopied = true;
-                } catch {
-                    wasCopied = copyTextWithSelection(window.location.href);
-                }
-            } else {
-                wasCopied = copyTextWithSelection(window.location.href);
-            }
-
-            if (!wasCopied) {
-                throw new Error('copy_failed');
-            }
-
-            if (mountedReference.current) {
-                setCopyStatus('Ссылка скопирована');
-            }
-        } catch {
-            if (mountedReference.current) {
-                setCopyStatus('Не удалось скопировать ссылку');
-            }
+        if (!mountedReference.current) {
+            return;
         }
+
+        setCopyStatus(wasCopied ? ROOM_CONTROL_TEXT.COPY_SUCCESS : ROOM_CONTROL_TEXT.COPY_FAILED);
     };
 
-    const handleLeave = () =>
-        runMediaAction({
-            actionName: 'leave',
+    const handleLeave = () => {
+        void runPendingAction({
+            actionName: ROOM_CONTROL_ACTION.LEAVE,
             action: onLeave,
         });
-
-    const isActionPending = Boolean(pendingAction);
+    };
 
     return (
         <div aria-label="Управление комнатой" className={styles.wrapper}>
             <div className={styles.controls}>
                 <Button
                     aria-pressed={!mediaState.audioEnabled}
-                    className={classNames(styles.control, {
+                    className={cn(styles.control, {
                         [styles.disabledControl]: !mediaState.audioEnabled,
                     })}
                     disabled={isActionPending}
@@ -120,7 +77,7 @@ export const RoomControls = ({
                 </Button>
                 <Button
                     aria-pressed={!mediaState.videoEnabled}
-                    className={classNames(styles.control, {
+                    className={cn(styles.control, {
                         [styles.disabledControl]: !mediaState.videoEnabled,
                     })}
                     disabled={isActionPending}
@@ -138,7 +95,7 @@ export const RoomControls = ({
                 </Button>
             </div>
             <span aria-live="polite" className={styles.copyStatus}>
-                {copyStatus}
+                {statusMessage}
             </span>
         </div>
     );
