@@ -305,7 +305,9 @@ Error codes централизованы: `VALIDATION_ERROR`, `ALREADY_JOINED`, 
 
 Сервер никогда не принимает `roomId`, `senderId`, `senderName` или timestamp в chat/media/signaling payload после join. Текущая комната и sender определяются по `socket.id`. Target должен существовать в той же комнате; попытка межкомнатного сигналинга возвращает `CROSS_ROOM_SIGNALING` и ничего не пересылает.
 
-SDP ограничивается 100 000 символов, ICE candidate — 4 096 символов; проверяются допустимые типы offer/answer и обязательные поля. Неизвестные поля игнорируются после построения нового canonical object.
+Успешный acknowledgement для offer, answer или ICE candidate означает, что сервер проверил payload и membership, после чего попытался переслать сигнал в приватную Socket.io-комнату target. Он не является end-to-end подтверждением фактической доставки сигнала браузеру target.
+
+SDP ограничивается 100 000 символов, ICE candidate — 4 096 символов; проверяются допустимые типы offer/answer и обязательные поля. Неизвестные поля игнорируются после построения нового canonical object. До прикладной валидации Socket.io ограничивает транспортный пакет значением `maxHttpBufferSize = 256 KiB` в development и production.
 
 ## 7. Data & Control Flows
 

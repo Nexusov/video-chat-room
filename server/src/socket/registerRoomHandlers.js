@@ -10,6 +10,13 @@ import {
 } from '../validation/payloadValidators.js';
 import { getSocketRoomName, removeSocketParticipant } from './removeSocketParticipant.js';
 
+const SocketRoomLifecycleState = Object.freeze({
+    IDLE: 'idle',
+    JOINING: 'joining',
+    ACTIVE: 'active',
+    LEAVING: 'leaving',
+});
+
 /** Creates a successful acknowledgement */
 const createSuccessAcknowledgement = (data = null) => {
     if (data === null) {
@@ -51,6 +58,70 @@ const sendValidationFailure = ({ acknowledge, validationResult }) => {
     });
 };
 
+/** Allows room actions only after the Socket.io room join has completed */
+const requireActiveRoomParticipant = ({ socket, acknowledge }) => {
+    const isActive = socket.data.roomLifecycleState === SocketRoomLifecycleState.ACTIVE;
+
+    if (isActive) {
+        return true;
+    }
+
+    sendAcknowledgement({
+        acknowledge,
+        response: createErrorAcknowledgement({ errorCode: SocketErrorCodes.NOT_JOINED }),
+    });
+
+    return false;
+};
+
+/** Rolls back one pending room join without creating a public leave event */
+const rollbackPendingRoomJoin = ({ socket, roomService }) => {
+    const pendingRoomJoin = socket.data.pendingRoomJoin;
+    socket.data.pendingRoomJoin = null;
+
+    if (!pendingRoomJoin) {
+        return null;
+    }
+
+    roomService.rollbackJoin({
+        participantId: socket.id,
+        systemMessageId: pendingRoomJoin.systemMessageId,
+    });
+
+    return pendingRoomJoin;
+};
+
+/** Leaves the internal room for a cancelled pending join */
+const leavePendingSocketRoom = async ({ socket, pendingRoomJoin, logger }) => {
+    if (!pendingRoomJoin) {
+        return false;
+    }
+
+    try {
+        await socket.leave(getSocketRoomName(pendingRoomJoin.roomId));
+
+        return false;
+    } catch (error) {
+        logger.warn('Не удалось отменить незавершённый вход в Socket.io-комнату', {
+            message: error instanceof Error ? error.message : 'Неизвестная ошибка',
+        });
+
+        return true;
+    }
+};
+
+/** Keeps the socket non-joinable until a failed adapter cleanup disconnects it */
+const scheduleForcedSocketDisconnect = (socket) => {
+    socket.data.roomLifecycleState = SocketRoomLifecycleState.LEAVING;
+
+    if (socket.data.forceDisconnectPending) {
+        return;
+    }
+
+    socket.data.forceDisconnectPending = true;
+    setImmediate(() => socket.disconnect(true));
+};
+
 /** Logs an internal handler error without logging incoming sensitive payloads */
 const handleInternalError = ({ error, eventName, acknowledge, logger }) => {
     logger.error('Ошибка обработчика Socket.io', {
@@ -78,7 +149,7 @@ const registerEventHandler = ({ socket, eventName, handler, logger }) => {
 };
 
 /** Handles validated room admission and notifies only existing participants */
-const createJoinHandler = ({ socket, roomService }) => {
+const createJoinHandler = ({ socket, roomService, logger }) => {
     return async ({ payload, acknowledge }) => {
         const validationResult = validateJoinPayload(payload);
 
@@ -88,12 +159,30 @@ const createJoinHandler = ({ socket, roomService }) => {
             return;
         }
 
+        const canStartJoin =
+            socket.data.roomLifecycleState === SocketRoomLifecycleState.IDLE;
+
+        if (!canStartJoin) {
+            sendAcknowledgement({
+                acknowledge,
+                response: createErrorAcknowledgement({
+                    errorCode: SocketErrorCodes.ALREADY_JOINED,
+                }),
+            });
+
+            return;
+        }
+
+        socket.data.roomLifecycleState = SocketRoomLifecycleState.JOINING;
+        socket.data.pendingRoomJoin = null;
+
         const joinResult = roomService.joinRoom({
             ...validationResult.value,
             participantId: socket.id,
         });
 
         if (!joinResult.ok) {
+            socket.data.roomLifecycleState = SocketRoomLifecycleState.IDLE;
             sendAcknowledgement({
                 acknowledge,
                 response: createErrorAcknowledgement({ errorCode: joinResult.errorCode }),
@@ -102,18 +191,76 @@ const createJoinHandler = ({ socket, roomService }) => {
             return;
         }
 
+        socket.data.pendingRoomJoin = {
+            roomId: joinResult.roomId,
+            systemMessageId: joinResult.systemMessage.id,
+        };
+
         const socketRoomName = getSocketRoomName(joinResult.roomId);
 
         try {
             await socket.join(socketRoomName);
         } catch (error) {
-            roomService.rollbackJoin({
-                participantId: socket.id,
-                systemMessageId: joinResult.systemMessage.id,
-            });
+            const isCurrentJoin =
+                socket.data.roomLifecycleState === SocketRoomLifecycleState.JOINING;
+            rollbackPendingRoomJoin({ socket, roomService });
 
-            throw error;
+            if (isCurrentJoin) {
+                socket.data.roomLifecycleState = SocketRoomLifecycleState.IDLE;
+
+                throw error;
+            }
+
+            if (socket.connected) {
+                if (!socket.data.forceDisconnectPending) {
+                    socket.data.roomLifecycleState = SocketRoomLifecycleState.IDLE;
+                }
+
+                sendAcknowledgement({
+                    acknowledge,
+                    response: createErrorAcknowledgement({
+                        errorCode: SocketErrorCodes.NOT_JOINED,
+                    }),
+                });
+            }
+
+            return;
         }
+
+        const isCurrentJoin =
+            socket.connected &&
+            socket.data.roomLifecycleState === SocketRoomLifecycleState.JOINING;
+
+        if (!isCurrentJoin) {
+            rollbackPendingRoomJoin({ socket, roomService });
+            const socketLeaveFailed = await leavePendingSocketRoom({
+                socket,
+                pendingRoomJoin: { roomId: joinResult.roomId },
+                logger,
+            });
+            const shouldDisconnect = socketLeaveFailed && socket.connected;
+
+            if (shouldDisconnect) {
+                scheduleForcedSocketDisconnect(socket);
+            } else if (socket.connected && !socket.data.forceDisconnectPending) {
+                socket.data.roomLifecycleState = SocketRoomLifecycleState.IDLE;
+            }
+
+            if (socket.connected) {
+                sendAcknowledgement({
+                    acknowledge,
+                    response: createErrorAcknowledgement({
+                        errorCode: SocketErrorCodes.NOT_JOINED,
+                    }),
+                });
+            }
+
+            return;
+        }
+
+        socket.data.pendingRoomJoin = null;
+        socket.data.forceDisconnectPending = false;
+        socket.data.roomLifecycleState = SocketRoomLifecycleState.ACTIVE;
 
         sendAcknowledgement({
             acknowledge,
@@ -142,16 +289,50 @@ const createLeaveHandler = ({ socketServer, socket, roomService, logger }) => {
             return;
         }
 
-        const removalResult = await removeSocketParticipant({
-            socketServer,
-            socket,
-            roomService,
-            logger,
-        });
+        if (socket.data.roomLifecycleState === SocketRoomLifecycleState.LEAVING) {
+            sendAcknowledgement({ acknowledge, response: createSuccessAcknowledgement() });
+
+            return;
+        }
+
+        const wasJoining =
+            socket.data.roomLifecycleState === SocketRoomLifecycleState.JOINING;
+        socket.data.roomLifecycleState = SocketRoomLifecycleState.LEAVING;
+        let removalResult;
+
+        if (wasJoining) {
+            const pendingRoomJoin = rollbackPendingRoomJoin({ socket, roomService });
+            const socketLeaveFailed = await leavePendingSocketRoom({
+                socket,
+                pendingRoomJoin,
+                logger,
+            });
+            removalResult = { removed: Boolean(pendingRoomJoin), socketLeaveFailed };
+        } else {
+            try {
+                removalResult = await removeSocketParticipant({
+                    socketServer,
+                    socket,
+                    roomService,
+                    logger,
+                });
+            } catch (error) {
+                socket.data.roomLifecycleState = SocketRoomLifecycleState.IDLE;
+
+                throw error;
+            }
+        }
+
+        const shouldDisconnect = removalResult.socketLeaveFailed && socket.connected;
+        const shouldRemainLeaving = wasJoining || shouldDisconnect;
+        socket.data.roomLifecycleState = shouldRemainLeaving
+            ? SocketRoomLifecycleState.LEAVING
+            : SocketRoomLifecycleState.IDLE;
+        socket.data.forceDisconnectPending = false;
         sendAcknowledgement({ acknowledge, response: createSuccessAcknowledgement() });
 
-        if (removalResult.socketLeaveFailed && socket.connected) {
-            setImmediate(() => socket.disconnect(true));
+        if (shouldDisconnect) {
+            scheduleForcedSocketDisconnect(socket);
         }
     };
 };
@@ -164,6 +345,10 @@ const createChatHandler = ({ socketServer, socket, roomService }) => {
         if (!validationResult.ok) {
             sendValidationFailure({ acknowledge, validationResult });
 
+            return;
+        }
+
+        if (!requireActiveRoomParticipant({ socket, acknowledge })) {
             return;
         }
 
@@ -199,6 +384,10 @@ const createMediaUpdateHandler = ({ socket, roomService }) => {
         if (!validationResult.ok) {
             sendValidationFailure({ acknowledge, validationResult });
 
+            return;
+        }
+
+        if (!requireActiveRoomParticipant({ socket, acknowledge })) {
             return;
         }
 
@@ -245,6 +434,10 @@ const createSessionDescriptionHandler = ({
             return;
         }
 
+        if (!requireActiveRoomParticipant({ socket, acknowledge })) {
+            return;
+        }
+
         const targetResult = roomService.findSignalingTarget({
             sourceParticipantId: socket.id,
             targetParticipantId: validationResult.value.targetParticipantId,
@@ -278,6 +471,10 @@ const createIceCandidateHandler = ({ socketServer, socket, roomService }) => {
             return;
         }
 
+        if (!requireActiveRoomParticipant({ socket, acknowledge })) {
+            return;
+        }
+
         const targetResult = roomService.findSignalingTarget({
             sourceParticipantId: socket.id,
             targetParticipantId: validationResult.value.targetParticipantId,
@@ -302,11 +499,14 @@ const createIceCandidateHandler = ({ socketServer, socket, roomService }) => {
 
 /** Registers the complete lifecycle for one Socket.io connection */
 export const registerRoomHandlers = ({ socketServer, socket, roomService, logger = console }) => {
+    socket.data.roomLifecycleState = SocketRoomLifecycleState.IDLE;
+    socket.data.pendingRoomJoin = null;
+    socket.data.forceDisconnectPending = false;
     const sharedRegistrationOptions = { socket, logger };
     registerEventHandler({
         ...sharedRegistrationOptions,
         eventName: SocketEvents.ROOM_JOIN,
-        handler: createJoinHandler({ socket, roomService }),
+        handler: createJoinHandler({ socket, roomService, logger }),
     });
     registerEventHandler({
         ...sharedRegistrationOptions,
@@ -351,14 +551,27 @@ export const registerRoomHandlers = ({ socketServer, socket, roomService, logger
         handler: createIceCandidateHandler({ socketServer, socket, roomService }),
     });
 
-    socket.on(SocketEvents.DISCONNECT, () => {
-        void removeSocketParticipant({ socketServer, socket, roomService, logger }).catch(
-            (error) => {
-                logger.error('Ошибка удаления отключившегося участника', {
-                    message: error instanceof Error ? error.message : 'Неизвестная ошибка',
-                });
-            },
-        );
+    socket.on(SocketEvents.DISCONNECT, async () => {
+        const wasJoining =
+            socket.data.roomLifecycleState === SocketRoomLifecycleState.JOINING;
+        socket.data.roomLifecycleState = SocketRoomLifecycleState.LEAVING;
+        const pendingRoomJoin = wasJoining
+            ? rollbackPendingRoomJoin({ socket, roomService })
+            : null;
+
+        try {
+            if (wasJoining) {
+                await leavePendingSocketRoom({ socket, pendingRoomJoin, logger });
+            } else {
+                await removeSocketParticipant({ socketServer, socket, roomService, logger });
+            }
+        } catch (error) {
+            logger.error('Ошибка удаления отключившегося участника', {
+                message: error instanceof Error ? error.message : 'Неизвестная ошибка',
+            });
+        } finally {
+            socket.data.roomLifecycleState = SocketRoomLifecycleState.IDLE;
+            socket.data.forceDisconnectPending = false;
+        }
     });
 };
-

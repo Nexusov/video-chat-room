@@ -1,5 +1,9 @@
 import { io as createSocketClient } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    SESSION_DESCRIPTION_MAX_LENGTH,
+    SOCKET_MAX_HTTP_BUFFER_SIZE_BYTES,
+} from '../src/constants/appLimits.js';
 import { SocketErrorCodes, SocketEvents } from '../src/constants/socketEvents.js';
 import { createServer } from '../src/createServer.js';
 
@@ -103,6 +107,82 @@ describe('Socket.io room integration', () => {
                 videoEnabled: true,
             },
         ]);
+    });
+
+    it.each([
+        {
+            eventName: SocketEvents.CHAT_SEND,
+            payload: { text: 'Сообщение' },
+        },
+        {
+            eventName: SocketEvents.PARTICIPANT_MEDIA_UPDATE,
+            payload: { audioEnabled: false, videoEnabled: false },
+        },
+        {
+            eventName: SocketEvents.WEBRTC_OFFER,
+            payload: {
+                targetParticipantId: 'target-participant',
+                description: { type: 'offer', sdp: 'valid-offer' },
+            },
+        },
+        {
+            eventName: SocketEvents.WEBRTC_ANSWER,
+            payload: {
+                targetParticipantId: 'target-participant',
+                description: { type: 'answer', sdp: 'valid-answer' },
+            },
+        },
+        {
+            eventName: SocketEvents.WEBRTC_ICE_CANDIDATE,
+            payload: {
+                targetParticipantId: 'target-participant',
+                candidate: { candidate: 'candidate' },
+            },
+        },
+    ])('rejects $eventName before room join with NOT_JOINED', async ({ eventName, payload }) => {
+        const socket = await connectClient();
+
+        const acknowledgement = await emitWithAcknowledgement({
+            socket,
+            eventName,
+            payload,
+        });
+
+        expect(acknowledgement.error.code).toBe(SocketErrorCodes.NOT_JOINED);
+    });
+
+    it('handles explicit leave before room join idempotently', async () => {
+        const socket = await connectClient();
+
+        const firstAcknowledgement = await emitWithAcknowledgement({
+            socket,
+            eventName: SocketEvents.ROOM_LEAVE,
+            payload: {},
+        });
+        const secondAcknowledgement = await emitWithAcknowledgement({
+            socket,
+            eventName: SocketEvents.ROOM_LEAVE,
+            payload: {},
+        });
+
+        expect(firstAcknowledgement).toEqual({ ok: true });
+        expect(secondAcknowledgement).toEqual({ ok: true });
+        expect(server.roomService.getRoomCount()).toBe(0);
+    });
+
+    it('rejects joining a second room before explicit leave', async () => {
+        const socket = await connectClient();
+        await joinClient({ socket, roomId: 'first-room', displayName: 'Алекс' });
+
+        const secondJoin = await joinClient({
+            socket,
+            roomId: 'second-room',
+            displayName: 'Алекс',
+        });
+
+        expect(secondJoin.error.code).toBe(SocketErrorCodes.ALREADY_JOINED);
+        expect(server.roomService.getRoomSnapshot('first-room').participants).toHaveLength(1);
+        expect(server.roomService.getRoomSnapshot('second-room')).toBeNull();
     });
 
     it('returns the participant list and complete existing history on join', async () => {
@@ -274,6 +354,50 @@ describe('Socket.io room integration', () => {
         expect(leaveEvents[0].systemMessage.text).toBe('Выходящий вышел из комнаты');
     });
 
+    it('frees a slot on explicit leave and lets the same socket join again', async () => {
+        const sockets = [];
+
+        for (
+            let participantNumber = 1;
+            participantNumber <= ROOM_CAPACITY;
+            participantNumber += 1
+        ) {
+            const socket = await connectClient();
+            sockets.push(socket);
+            await joinClient({ socket, displayName: `Участник ${participantNumber}` });
+        }
+
+        const returningSocket = sockets[ROOM_CAPACITY - 1];
+        const leaveEventPromise = waitForEvent({
+            socket: sockets[0],
+            eventName: SocketEvents.ROOM_PARTICIPANT_LEFT,
+        });
+        const leaveAcknowledgementPromise = emitWithAcknowledgement({
+            socket: returningSocket,
+            eventName: SocketEvents.ROOM_LEAVE,
+            payload: {},
+        });
+        const [leaveAcknowledgement] = await Promise.all([
+            leaveAcknowledgementPromise,
+            leaveEventPromise,
+        ]);
+
+        expect(leaveAcknowledgement).toEqual({ ok: true });
+        expect(server.roomService.getRoomSnapshot('room-1').participants).toHaveLength(
+            ROOM_CAPACITY - 1,
+        );
+
+        const rejoinAcknowledgement = await joinClient({
+            socket: returningSocket,
+            displayName: 'Вернувшийся',
+        });
+
+        expect(rejoinAcknowledgement.ok).toBe(true);
+        expect(server.roomService.getRoomSnapshot('room-1').participants).toHaveLength(
+            ROOM_CAPACITY,
+        );
+    });
+
     it('does not duplicate leave events when leave and disconnect happen together', async () => {
         const observerSocket = await connectClient();
         const leavingSocket = await connectClient();
@@ -353,6 +477,74 @@ describe('Socket.io room integration', () => {
             sourceParticipantId: sourceSocket.id,
             description: { type: 'offer', sdp: 'valid-sdp' },
         });
+    });
+
+    it('accepts a maximum valid SDP below the Socket.io transport limit', async () => {
+        const sourceSocket = await connectClient();
+        const targetSocket = await connectClient();
+        await joinClient({ socket: sourceSocket, displayName: 'Источник' });
+        await joinClient({ socket: targetSocket, displayName: 'Цель' });
+        const maximumValidSdp = 's'.repeat(SESSION_DESCRIPTION_MAX_LENGTH);
+        const offerEventPromise = waitForEvent({
+            socket: targetSocket,
+            eventName: SocketEvents.WEBRTC_OFFER,
+        });
+        const acknowledgementPromise = emitWithAcknowledgement({
+            socket: sourceSocket,
+            eventName: SocketEvents.WEBRTC_OFFER,
+            payload: {
+                targetParticipantId: targetSocket.id,
+                description: { type: 'offer', sdp: maximumValidSdp },
+            },
+        });
+        const [acknowledgement, offerEvent] = await Promise.all([
+            acknowledgementPromise,
+            offerEventPromise,
+        ]);
+
+        expect(acknowledgement).toEqual({ ok: true });
+        expect(offerEvent.description.sdp).toHaveLength(SESSION_DESCRIPTION_MAX_LENGTH);
+    });
+
+    it('disconnects an oversized transport packet before handling it and keeps serving', async () => {
+        const observerSocket = await connectClient();
+        const oversizedSocket = await connectClient();
+        await joinClient({ socket: observerSocket, displayName: 'Наблюдатель' });
+        await joinClient({ socket: oversizedSocket, displayName: 'Отправитель' });
+        const disconnectPromise = waitForEvent({
+            socket: oversizedSocket,
+            eventName: SocketEvents.DISCONNECT,
+        });
+        const leaveEventPromise = waitForEvent({
+            socket: observerSocket,
+            eventName: SocketEvents.ROOM_PARTICIPANT_LEFT,
+        });
+
+        oversizedSocket.emit(SocketEvents.CHAT_SEND, {
+            text: 'Не должно сохраниться',
+            ignoredPadding: 'x'.repeat(SOCKET_MAX_HTTP_BUFFER_SIZE_BYTES),
+        });
+        await Promise.all([disconnectPromise, leaveEventPromise]);
+
+        const roomSnapshot = server.roomService.getRoomSnapshot('room-1');
+        expect(roomSnapshot.userMessages).toEqual([]);
+
+        const chatEventPromise = waitForEvent({
+            socket: observerSocket,
+            eventName: SocketEvents.CHAT_MESSAGE,
+        });
+        const acknowledgementPromise = emitWithAcknowledgement({
+            socket: observerSocket,
+            eventName: SocketEvents.CHAT_SEND,
+            payload: { text: 'Сервер продолжает работать' },
+        });
+        const [acknowledgement, chatEvent] = await Promise.all([
+            acknowledgementPromise,
+            chatEventPromise,
+        ]);
+
+        expect(acknowledgement.ok).toBe(true);
+        expect(chatEvent.message.text).toBe('Сервер продолжает работать');
     });
 
     it.each([
@@ -474,4 +666,3 @@ describe('Socket.io room integration', () => {
         });
     });
 });
-

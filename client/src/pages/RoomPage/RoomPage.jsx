@@ -22,7 +22,6 @@ import { getDisplayedParticipants } from './utils/getDisplayedParticipants';
 import { normalizeMediaWarnings } from './utils/normalizeMediaWarnings';
 import { runSessionAction } from './utils/runSessionAction';
 import styles from './RoomPage.module.scss';
- */
 /** Active room page that maps session states onto explicit Russian UI. */
 export const RoomPage = () => {
   const navigate = useNavigate();
@@ -80,12 +79,12 @@ export const RoomPage = () => {
     return () => {
       isMountedRef.current = false;
     };
-  }, []); */
+  }, []);
 
   useEffect(() => {
     if (!isPendingParticipantForRoom) {
       return;
-    } */
+    }
 
     setPendingParticipant(null);
   }, [isPendingParticipantForRoom, setPendingParticipant]);
@@ -97,19 +96,16 @@ export const RoomPage = () => {
 
   /** Runs a session action and exposes its error without hiding the room. */
   const runRoomAction = (action) =>
-    runSessionAction({ */
+    runSessionAction({
       action,
       isMounted: () => isMountedRef.current,
-      onClearError: () => setActionError(''), */
+      onClearError: () => setActionError(''),
       onError: setActionError,
     });
- */
   /** Retries a rejected or disconnected manual room entry. */
   const handleRetry = () => runRoomAction(retry);
- */
   /** Toggles the local microphone through the session controller. */
   const handleToggleMicrophone = () => runRoomAction(toggleMicrophone);
- */
   /** Toggles the local camera through the session controller. */
   const handleToggleCamera = () => runRoomAction(toggleCamera);
 
