@@ -17,10 +17,23 @@
   border: 0.0625rem solid $color-border;
   border-radius: $radius-large;
   box-shadow: $shadow-surface;
+
+  .nonFadingControl:disabled {
+    opacity: 1;
+  }
 }
 
 .control {
+  flex: 0 0 auto;
+  width: 2.75rem;
+  padding: 0;
   white-space: nowrap;
+}
+
+.controlIcon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
 }
 
 .disabledControl {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { usePendingParticipant } from '../../app/model/PendingParticipantContext';
 import { useRoomSession } from '../../features/room-session';
@@ -95,22 +95,37 @@ export const RoomPage = () => {
   };
 
   /** Runs a session action and exposes its error without hiding the room. */
-  const runRoomAction = (action) =>
-    runSessionAction({
-      action,
-      isMounted: () => isMountedRef.current,
-      onClearError: () => setActionError(''),
-      onError: setActionError,
-    });
+  const runRoomAction = useCallback(
+    (action) =>
+      runSessionAction({
+        action,
+        isMounted: () => isMountedRef.current,
+        onClearError: () => setActionError(''),
+        onError: setActionError,
+      }),
+    [],
+  );
   /** Retries a rejected or disconnected manual room entry. */
-  const handleRetry = () => runRoomAction(retry);
+  const handleRetry = useCallback(
+    () => runRoomAction(retry),
+    [retry, runRoomAction],
+  );
   /** Toggles the local microphone through the session controller. */
-  const handleToggleMicrophone = () => runRoomAction(toggleMicrophone);
+  const handleToggleMicrophone = useCallback(
+    () => runRoomAction(toggleMicrophone),
+    [runRoomAction, toggleMicrophone],
+  );
   /** Toggles the local camera through the session controller. */
-  const handleToggleCamera = () => runRoomAction(toggleCamera);
+  const handleToggleCamera = useCallback(
+    () => runRoomAction(toggleCamera),
+    [runRoomAction, toggleCamera],
+  );
 
   /** Performs idempotent room cleanup before showing the left state. */
-  const handleLeave = () => runRoomAction(leave);
+  const handleLeave = useCallback(
+    () => runRoomAction(leave),
+    [leave, runRoomAction],
+  );
 
   /** Returns to the start page without preserving participant data. */
   const handleReturnHome = () => {

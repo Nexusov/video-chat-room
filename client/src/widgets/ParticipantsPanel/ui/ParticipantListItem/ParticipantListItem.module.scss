@@ -27,13 +27,21 @@
 }
 
 .media {
-  display: grid;
+  display: flex;
   gap: $space-1;
-  text-align: right;
+  align-items: center;
 
   span {
-    @include text-small;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
+}
+
+.mediaIcon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
 }
 
 .enabled {

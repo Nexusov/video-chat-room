@@ -19,12 +19,10 @@ describe('getParticipantViewModel', () => {
       participantLabel: 'анна (Вы)',
       microphone: {
         enabled: false,
-        label: 'Без микрофона',
         title: 'Микрофон выключен',
       },
       camera: {
         enabled: true,
-        label: 'Камера',
         title: 'Камера включена',
       },
     });

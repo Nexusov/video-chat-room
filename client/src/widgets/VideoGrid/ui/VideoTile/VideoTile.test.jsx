@@ -10,6 +10,24 @@ const PARTICIPANT = {
 };
 
 describe('VideoTile media lifecycle', () => {
+  it('uses Lucide icons for the camera placeholder and muted badge', () => {
+    render(
+      <VideoTile
+        onPlaybackBlocked={vi.fn()}
+        participant={{ ...PARTICIPANT, audioEnabled: false }}
+      />,
+    );
+
+    const cameraPlaceholder =
+      screen.getByText('Камера выключена').parentElement;
+    const mutedBadge = screen.getByLabelText('Микрофон выключен');
+
+    expect(
+      cameraPlaceholder.querySelector('.lucide-user-round'),
+    ).toBeInTheDocument();
+    expect(mutedBadge.querySelector('.lucide-mic-off')).toBeInTheDocument();
+  });
+
   it('attaches an audio-only remote stream and clears it on unmount', () => {
     const stream = { id: 'audio-only-stream' };
     const { unmount } = render(

@@ -7,16 +7,15 @@ const rootElement = document.getElementById('root');
 
 /** Mounts the React application into the document root */
 const renderApplication = () => {
-    if (!rootElement) {
-        throw new Error('Не найден корневой элемент приложения');
-    }
+  if (!rootElement) {
+    throw new Error('Не найден корневой элемент приложения');
+  }
 
-    createRoot(rootElement).render(
-        <StrictMode>
-            <App />
-        </StrictMode>,
-    );
+  createRoot(rootElement).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
 };
 
 renderApplication();
-

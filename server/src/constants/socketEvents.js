@@ -31,7 +31,8 @@ export const SocketErrorMessages = Object.freeze({
   [SocketErrorCodes.NOT_JOINED]: 'Сначала войдите в комнату',
   [SocketErrorCodes.ROOM_FULL]: 'Комната заполнена',
   [SocketErrorCodes.TARGET_NOT_FOUND]: 'Участник не найден или уже вышел',
-  [SocketErrorCodes.CROSS_ROOM_SIGNALING]: 'Нельзя передавать WebRTC-сигнал между комнатами',
+  [SocketErrorCodes.CROSS_ROOM_SIGNALING]:
+    'Нельзя передавать WebRTC-сигнал между комнатами',
   [SocketErrorCodes.UNSUPPORTED_SIGNAL]: 'Неподдерживаемый тип WebRTC-сигнала',
   [SocketErrorCodes.INTERNAL_ERROR]: 'Внутренняя ошибка сервера',
 });
