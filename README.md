@@ -10,7 +10,7 @@
 
 ##
 
-`main` использует one-origin production-архитектуру.
+`main` использует one-origin production-архитектуру для локального запуска.
 
 После `npm run build` Node.js:
 
