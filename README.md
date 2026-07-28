@@ -142,7 +142,7 @@ Socket.io используется для:
 
 ## Переменные окружения
 
-Для локального запуска `.env` не обязателен.
+Для локального запуска `.env` не обязателен. Без него frontend запускается на порту `5173`, а backend — на `3001`.
 
 ```dotenv
 PORT=3001
@@ -155,8 +155,6 @@ CLIENT_DIST_PATH=client/dist
 | `PORT` | Порт Node.js-сервера |
 | `CLIENT_ORIGIN` | Разрешённый origin Vite-клиента в development |
 | `CLIENT_DIST_PATH` | Путь к production-сборке frontend |
-
-Не добавляйте `.env` в Git.
 
 ## Команды
 
