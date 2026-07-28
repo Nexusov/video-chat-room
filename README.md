@@ -134,11 +134,9 @@ Socket.io используется для:
 ├── prds/
 │   └── video-chat-room/          PRD, TDD и план реализации
 │
-├── .env.example
 ├── AGENTS.md
 ├── package.json
 ├── package-lock.json
-├── vercel.json
 └── README.md
 ```
 
@@ -146,27 +144,18 @@ Socket.io используется для:
 
 Проект работает с настройками по умолчанию, поэтому для локального запуска `.env` не обязателен.
 
-В `.env.example` указаны заглушки для раздельного деплоя:
-
-```dotenv
-PORT=3001
-CLIENT_ORIGIN=https://your-project.vercel.app
-VITE_SOCKET_SERVER_URL=https://your-backend.onrender.com
-```
-
-Не копируйте deployment URL в локальный `.env` без замены. Если локальные overrides всё же нужны, используйте:
+При необходимости скопируйте `.env.example` в `.env`:
 
 ```dotenv
 PORT=3001
 CLIENT_ORIGIN=http://localhost:5173
-VITE_SOCKET_SERVER_URL=
 ```
 
-| Переменная               | Назначение                                            | Значение по умолчанию                  |
-| ------------------------ | ----------------------------------------------------- | -------------------------------------- |
-| `PORT`                   | Порт Node.js-сервера                                  | `3001`                                 |
-| `CLIENT_ORIGIN`          | Единственный разрешённый browser origin для Socket.io | `http://localhost:5173`                |
-| `VITE_SOCKET_SERVER_URL` | Публичный URL Render backend для Vite-сборки          | same-origin через локальный Vite proxy |
+| Переменная         | Назначение                               | Значение по умолчанию   |
+| ------------------ | ---------------------------------------- | ----------------------- |
+| `PORT`             | Порт Node.js-сервера                     | `3001`                  |
+| `CLIENT_ORIGIN`    | Разрешённый origin клиента в development | `http://localhost:5173` |
+| `CLIENT_DIST_PATH` | Путь к production-сборке клиента         | `client/dist`           |
 
 При создании собственного файла используйте `.env.example` как шаблон и не добавляйте `.env` в Git.
 
@@ -179,49 +168,31 @@ VITE_SOCKET_SERVER_URL=
 | `npm run dev`   | Запуск клиента и сервера в development-режиме |
 | `npm run lint`  | Проверка кода линтером                        |
 | `npm test`      | Запуск автоматических тестов                  |
-| `npm run build` | Production-сборка клиента и проверка сервера  |
-| `npm start`     | Запуск production backend                     |
+| `npm run build` | Production-сборка клиента                     |
+| `npm start`     | Запуск production-сервера                     |
 
-## Раздельный deployment: Vercel + Render
-
-В production React-приложение размещается на Vercel, а Express и Socket.io — на Render. Backend не раздаёт файлы React-приложения и не зависит от `client/dist` во время запуска.
-
-### Render
-
-- Root Directory: корень репозитория;
-- Build Command: `npm ci && npm run build`;
-- Start Command: `npm start`;
-- Health Check Path: `/health`;
-- Environment: `CLIENT_ORIGIN=https://your-project.vercel.app`.
-
-Комнаты хранятся в памяти процесса, поэтому для сервиса должна использоваться одна instance без горизонтального масштабирования.
-
-### Vercel
-
-- Root Directory: корень репозитория;
-- Install Command: `npm ci`;
-- Build Command: `npm run build --workspace client`;
-- Output Directory: `client/dist`;
-- Environment: `VITE_SOCKET_SERVER_URL=https://your-backend.onrender.com`.
-
-Корневой `vercel.json` перенаправляет все frontend-маршруты на `index.html`, поэтому прямой переход и обновление `/room/:roomId` не возвращают 404. После изменения любой Vite-переменной необходимо пересобрать frontend. Vercel и Render предоставляют HTTPS/WSS, необходимые для `getUserMedia` вне `localhost`.
-
-Локально `VITE_SOCKET_SERVER_URL` можно не задавать: Socket.io сохранит same-origin подключение через Vite proxy, а backend разрешит `http://localhost:5173` по умолчанию.
-
-### Ветка `local`
-
-Ветка `local` сохраняет версию приложения до перехода на раздельный deployment Vercel + Render. В ней production-сервер Node.js раздаёт собранный React-клиент и Socket.io с одного origin.
-
-Чтобы запустить эту версию:
+## Production-сборка
 
 ```bash
-git switch local
-npm ci
 npm run build
 npm start
 ```
 
-После запуска приложение доступно по адресу `http://localhost:3001`.
+В production Node.js раздаёт собранный React-клиент, Socket.io и SPA fallback с одного origin.
+
+По умолчанию приложение открывается по адресу:
+
+```text
+http://localhost:3001
+```
+
+Прямой переход или перезагрузка страницы комнаты также должны работать:
+
+```text
+http://localhost:3001/room/<room-id>
+```
+
+Вне `localhost` приложение необходимо публиковать через HTTPS/WSS reverse proxy с корректным сертификатом.
 
 ## Тестирование
 
