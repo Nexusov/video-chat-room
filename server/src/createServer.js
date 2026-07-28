@@ -1,5 +1,3 @@
-import fileSystem from 'node:fs';
-import path from 'node:path';
 import httpModule from 'node:http';
 import express from 'express';
 import { Server as SocketServer } from 'socket.io';
@@ -24,77 +22,13 @@ const ServerLifecycleState = Object.freeze({
   STOPPED: 'stopped',
 });
 
-/** Resolves and validates the production client entry point once during startup */
-const getProductionIndexFilePath = (runtimeConfig) => {
-  if (!runtimeConfig.isProduction) {
-    return null;
-  }
-
-  const indexFilePath = path.join(runtimeConfig.clientDistPath, 'index.html');
-
-  try {
-    const clientDirectoryStats = fileSystem.statSync(
-      runtimeConfig.clientDistPath,
-    );
-    const indexFileStats = fileSystem.statSync(indexFilePath);
-    const hasValidBuildFiles =
-      clientDirectoryStats.isDirectory() && indexFileStats.isFile();
-
-    if (!hasValidBuildFiles) {
-      throw new Error('Invalid production client build structure');
-    }
-
-    fileSystem.accessSync(indexFilePath, fileSystem.constants.R_OK);
-  } catch {
-    throw new Error(
-      `Production client build was not found at ${runtimeConfig.clientDistPath}. Run npm run build first.`,
-    );
-  }
-
-  return indexFilePath;
-};
-
-/** Creates Socket.io options for development and same-origin production */
-const createSocketOptions = (runtimeConfig) => {
-  if (runtimeConfig.isProduction) {
-    return {};
-  }
-
-  return {
-    cors: {
-      origin: runtimeConfig.developmentClientOrigin,
-      methods: ['GET', 'POST'],
-    },
-  };
-};
-
-/** Registers production static serving and direct SPA route fallback */
-const registerProductionRoutes = ({
-  expressApplication,
-  runtimeConfig,
-  indexFilePath,
-}) => {
-  if (!runtimeConfig.isProduction) {
-    return;
-  }
-
-  expressApplication.use(express.static(runtimeConfig.clientDistPath));
-  expressApplication.use((request, response, next) => {
-    const acceptsHtml = request.accepts('html');
-
-    if (!acceptsHtml) {
-      next();
-
-      return;
-    }
-
-    response.sendFile(indexFilePath, (error) => {
-      if (error) {
-        next(error);
-      }
-    });
-  });
-};
+/** Creates Socket.io CORS options for the configured browser application */
+const createSocketOptions = (runtimeConfig) => ({
+  cors: {
+    origin: runtimeConfig.clientOrigin,
+    methods: ['GET', 'POST'],
+  },
+});
 
 /** Creates an Express, HTTP and Socket.io server without binding a port */
 export const createServer = ({
@@ -103,7 +37,6 @@ export const createServer = ({
   logger = console,
   shutdownTimeoutMilliseconds = SERVER_SHUTDOWN_TIMEOUT_MILLISECONDS,
 } = {}) => {
-  const indexFilePath = getProductionIndexFilePath(runtimeConfig);
   const expressApplication = express();
   const httpServer = httpModule.createServer(expressApplication);
   const socketServer = new SocketServer(httpServer, {
@@ -117,11 +50,6 @@ export const createServer = ({
   expressApplication.disable('x-powered-by');
   expressApplication.get(HEALTH_ROUTE, (request, response) => {
     response.status(200).json({ status: 'ok' });
-  });
-  registerProductionRoutes({
-    expressApplication,
-    runtimeConfig,
-    indexFilePath,
   });
   expressApplication.use((request, response) => {
     response.status(404).json({ error: 'Ресурс не найден' });
