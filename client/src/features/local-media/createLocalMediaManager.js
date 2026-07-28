@@ -1,10 +1,13 @@
 import { MEDIA_KIND } from '../../shared/config/constants';
 import {
+  AUDIO_FALLBACK_REQUEST_CONSTRAINTS,
   ENDED_WARNING,
   MEDIA_REQUEST_CONSTRAINTS,
   UNAVAILABLE_WARNING,
 } from './constants';
 import { stopMediaStream } from './utils/stopMediaStream';
+
+const OVERCONSTRAINED_ERROR_NAME = 'OverconstrainedError';
 
 /** Creates the local media lifecycle service for one room-session attempt */
 export const createLocalMediaManager = ({
@@ -20,6 +23,22 @@ export const createLocalMediaManager = ({
   const warnings = new Map();
   const acquisitionPromises = new Map();
   let disposed = false;
+
+  /** Requests one media stream and relaxes only unsupported microphone constraints */
+  const requestMediaStream = async (kind) => {
+    try {
+      return await mediaDevices.getUserMedia(MEDIA_REQUEST_CONSTRAINTS[kind]);
+    } catch (error) {
+      const shouldRetryAudioRequest =
+        kind === MEDIA_KIND.AUDIO && error?.name === OVERCONSTRAINED_ERROR_NAME;
+
+      if (!shouldRetryAudioRequest) {
+        throw error;
+      }
+
+      return mediaDevices.getUserMedia(AUDIO_FALLBACK_REQUEST_CONSTRAINTS);
+    }
+  };
 
   /** Returns the actual state derived from currently owned live tracks */
   const getState = () => {
@@ -129,9 +148,7 @@ export const createLocalMediaManager = ({
           throw new Error('Media devices API is unavailable');
         }
 
-        const acquiredStream = await mediaDevices.getUserMedia(
-          MEDIA_REQUEST_CONSTRAINTS[kind],
-        );
+        const acquiredStream = await requestMediaStream(kind);
         const acquiredTracks =
           kind === MEDIA_KIND.AUDIO
             ? acquiredStream.getAudioTracks()

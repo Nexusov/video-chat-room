@@ -58,6 +58,107 @@ class FakeMediaStream {
 }
 
 describe('createLocalMediaManager', () => {
+  it('requests microphone audio without automatic gain or noise suppression', async () => {
+    const audioTrack = new FakeTrack(MEDIA_KIND.AUDIO);
+    const mediaDevices = {
+      getUserMedia: vi.fn(async () => new FakeMediaStream([audioTrack])),
+    };
+    const manager = createLocalMediaManager({
+      mediaDevices,
+      MediaStreamConstructor: FakeMediaStream,
+    });
+
+    await manager.acquireTrack(MEDIA_KIND.AUDIO);
+
+    expect(mediaDevices.getUserMedia).toHaveBeenCalledOnce();
+    expect(mediaDevices.getUserMedia).toHaveBeenCalledWith({
+      audio: {
+        autoGainControl: false,
+        channelCount: { ideal: 1 },
+        echoCancellation: true,
+        noiseSuppression: false,
+        sampleRate: { ideal: 48_000 },
+      },
+      video: false,
+    });
+  });
+
+  it('retries microphone acquisition with relaxed constraints after an overconstrained error', async () => {
+    const overconstrainedError = new Error('Unsupported audio constraint');
+    overconstrainedError.name = 'OverconstrainedError';
+    const audioTrack = new FakeTrack(MEDIA_KIND.AUDIO);
+    const mediaDevices = {
+      getUserMedia: vi
+        .fn()
+        .mockRejectedValueOnce(overconstrainedError)
+        .mockResolvedValueOnce(new FakeMediaStream([audioTrack])),
+    };
+    const manager = createLocalMediaManager({
+      mediaDevices,
+      MediaStreamConstructor: FakeMediaStream,
+    });
+
+    const acquiredTrack = await manager.acquireTrack(MEDIA_KIND.AUDIO);
+
+    expect(acquiredTrack).toBe(audioTrack);
+    expect(mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(mediaDevices.getUserMedia).toHaveBeenNthCalledWith(2, {
+      audio: {
+        autoGainControl: false,
+        echoCancellation: true,
+      },
+      video: false,
+    });
+  });
+
+  it.each(['NotAllowedError', 'NotFoundError', 'NotReadableError'])(
+    'does not retry microphone acquisition after %s',
+    async (errorName) => {
+      const acquisitionError = new Error('Microphone is unavailable');
+      acquisitionError.name = errorName;
+      const mediaDevices = {
+        getUserMedia: vi.fn().mockRejectedValue(acquisitionError),
+      };
+      const manager = createLocalMediaManager({
+        mediaDevices,
+        MediaStreamConstructor: FakeMediaStream,
+      });
+
+      const acquiredTrack = await manager.acquireTrack(MEDIA_KIND.AUDIO);
+
+      expect(acquiredTrack).toBeNull();
+      expect(mediaDevices.getUserMedia).toHaveBeenCalledOnce();
+      expect(manager.getWarnings()).toEqual([
+        expect.objectContaining({
+          code: MEDIA_WARNING_CODE.AUDIO_UNAVAILABLE,
+        }),
+      ]);
+    },
+  );
+
+  it('toggles the existing microphone track without acquiring another one', async () => {
+    const audioTrack = new FakeTrack(MEDIA_KIND.AUDIO);
+    const mediaDevices = {
+      getUserMedia: vi.fn(async () => new FakeMediaStream([audioTrack])),
+    };
+    const manager = createLocalMediaManager({
+      mediaDevices,
+      MediaStreamConstructor: FakeMediaStream,
+    });
+    await manager.acquireTrack(MEDIA_KIND.AUDIO);
+
+    await manager.toggleAudio();
+
+    expect(manager.getTrack(MEDIA_KIND.AUDIO)).toBe(audioTrack);
+    expect(manager.getState().audioEnabled).toBe(false);
+
+    await manager.toggleAudio();
+
+    expect(manager.getTrack(MEDIA_KIND.AUDIO)).toBe(audioTrack);
+    expect(manager.getState().audioEnabled).toBe(true);
+    expect(mediaDevices.getUserMedia).toHaveBeenCalledOnce();
+  });
+
   it('keeps joining possible when video acquisition fails', async () => {
     const audioTrack = new FakeTrack(MEDIA_KIND.AUDIO);
     const mediaDevices = {

@@ -50,9 +50,7 @@ describe('VideoGrid', () => {
         />,
       );
 
-      expect(container.querySelector('section')).toHaveClass(
-        expectedClassName,
-      );
+      expect(container.querySelector('section')).toHaveClass(expectedClassName);
     },
   );
 
@@ -145,6 +143,31 @@ describe('VideoGrid', () => {
       expect(handlePlaybackBlocked).toHaveBeenCalledOnce();
     });
     expect(document.querySelectorAll('[data-room-media]')).toHaveLength(1);
+  });
+
+  it('keeps one media element and one playback for an unchanged remote stream', () => {
+    const remoteStream = { id: 'remote-stream' };
+    const getRemoteStream = vi.fn(() => remoteStream);
+    const handlePlaybackBlocked = vi.fn();
+    const gridProperties = {
+      getRemoteStream,
+      localStream: null,
+      onPlaybackBlocked: handlePlaybackBlocked,
+      participants: [PARTICIPANTS[1]],
+      peerErrors: {},
+      selfParticipantId: 'missing-self',
+    };
+    HTMLMediaElement.prototype.play.mockClear();
+    const { rerender } = render(<VideoGrid {...gridProperties} />);
+    const initialMediaElement = document.querySelector('[data-room-media]');
+
+    rerender(<VideoGrid {...gridProperties} />);
+
+    expect(document.querySelectorAll('video')).toHaveLength(1);
+    expect(document.querySelector('[data-room-media]')).toBe(
+      initialMediaElement,
+    );
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
   });
 
   it('does not report self playback or empty remote tiles as autoplay blocks', async () => {

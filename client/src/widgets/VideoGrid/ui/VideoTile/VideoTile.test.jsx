@@ -106,10 +106,25 @@ describe('VideoTile media lifecycle', () => {
 
     expect(mediaElement.srcObject).toBe(stream);
     expect(mediaElement).toHaveAttribute('data-room-media');
+    expect(mediaElement.muted).toBe(false);
+    expect(mediaElement.volume).toBe(1);
 
     unmount();
 
     expect(mediaElement.srcObject).toBeNull();
+  });
+
+  it('always mutes the local preview', () => {
+    render(
+      <VideoTile
+        isSelf
+        onPlaybackBlocked={vi.fn()}
+        participant={{ ...PARTICIPANT, displayName: 'Anna' }}
+        stream={{ id: 'local-stream' }}
+      />,
+    );
+
+    expect(document.querySelector('video')).toHaveProperty('muted', true);
   });
 
   it('ignores a blocked playback result after cleanup', async () => {

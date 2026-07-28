@@ -1,8 +1,29 @@
 import { MEDIA_KIND, MEDIA_WARNING_CODE } from '../../shared/config';
 
+export const AUDIO_CONSTRAINTS = Object.freeze({
+  autoGainControl: false,
+  noiseSuppression: false,
+  echoCancellation: true,
+  channelCount: Object.freeze({ ideal: 1 }),
+  sampleRate: Object.freeze({ ideal: 48_000 }),
+});
+
+export const AUDIO_FALLBACK_CONSTRAINTS = Object.freeze({
+  autoGainControl: false,
+  echoCancellation: true,
+});
+
 export const MEDIA_REQUEST_CONSTRAINTS = Object.freeze({
-  [MEDIA_KIND.AUDIO]: { audio: true, video: false },
-  [MEDIA_KIND.VIDEO]: { audio: false, video: true },
+  [MEDIA_KIND.AUDIO]: Object.freeze({
+    audio: AUDIO_CONSTRAINTS,
+    video: false,
+  }),
+  [MEDIA_KIND.VIDEO]: Object.freeze({ audio: false, video: true }),
+});
+
+export const AUDIO_FALLBACK_REQUEST_CONSTRAINTS = Object.freeze({
+  audio: AUDIO_FALLBACK_CONSTRAINTS,
+  video: false,
 });
 
 export const UNAVAILABLE_WARNING = Object.freeze({
