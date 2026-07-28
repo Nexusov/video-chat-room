@@ -4,6 +4,7 @@ import { serializeDescription } from './utils/serializeDescription';
 import { serializeIceCandidate } from './utils/serializeIceCandidate';
 
 const REMOTE_TRACK_STATE_EVENTS = ['mute', 'unmute', 'ended'];
+const MEDIA_KINDS = [MEDIA_KIND.AUDIO, MEDIA_KIND.VIDEO];
 
 /** Creates and owns all WebRTC objects for one mesh room session */
 export const createPeerManager = ({
@@ -12,6 +13,7 @@ export const createPeerManager = ({
   onRemoteStream = () => {},
   onRemoteStreamRemoved = () => {},
   onPeerError = () => {},
+  onPeerRecovered = () => {},
   onIceCandidateError = ({ error }) =>
     console.warn('WebRTC ICE candidate was ignored', error),
   PeerConnectionConstructor = globalThis.RTCPeerConnection,
@@ -30,9 +32,7 @@ export const createPeerManager = ({
 
   /** Returns whether a peer still belongs to the active manager lifecycle */
   const isCurrentPeer = ({ participantId, peerConnection }) => {
-    return (
-      !disposed && peerConnections.get(participantId) === peerConnection
-    );
+    return !disposed && peerConnections.get(participantId) === peerConnection;
   };
 
   /** Reports an isolated peer error without interrupting other room connections */
@@ -58,35 +58,35 @@ export const createPeerManager = ({
     const sender = getSenderMap(kind).get(participantId);
 
     if (!sender) {
-      return;
+      throw new Error(
+        `${kind} sender for participant ${participantId} was not found`,
+      );
     }
 
     const previousReplacement =
       senderReplacementPromises.get(sender) ?? Promise.resolve();
-    const replacementPromise = previousReplacement.then(async () => {
-      const isCurrentSender =
-        !disposed && getSenderMap(kind).get(participantId) === sender;
-
-      if (!isCurrentSender) {
-        return;
-      }
-
-      try {
-        await sender.replaceTrack(track);
-      } catch (error) {
-        const shouldReportError =
+    const replacementPromise = previousReplacement
+      .catch(() => {
+        // The previous failure was already reported by its own operation.
+      })
+      .then(async () => {
+        const isCurrentSender =
           !disposed && getSenderMap(kind).get(participantId) === sender;
 
-        if (shouldReportError) {
-          reportPeerError({ participantId, error });
+        if (!isCurrentSender) {
+          return;
         }
-      }
-    });
-    senderReplacementPromises.set(sender, replacementPromise);
-    await replacementPromise;
 
-    if (senderReplacementPromises.get(sender) === replacementPromise) {
-      senderReplacementPromises.delete(sender);
+        await sender.replaceTrack(track);
+      });
+    senderReplacementPromises.set(sender, replacementPromise);
+
+    try {
+      await replacementPromise;
+    } finally {
+      if (senderReplacementPromises.get(sender) === replacementPromise) {
+        senderReplacementPromises.delete(sender);
+      }
     }
   };
 
@@ -123,10 +123,7 @@ export const createPeerManager = ({
         track.removeEventListener(eventName, handleTrackStateChange);
       });
     });
-    remoteTrackListenerCleanups.set(
-      participantId,
-      participantTrackCleanups,
-    );
+    remoteTrackListenerCleanups.set(participantId, participantTrackCleanups);
   };
 
   /** Publishes a remote stream whenever a peer supplies a new media track */
@@ -151,24 +148,8 @@ export const createPeerManager = ({
     publishRemoteStream(participantId);
   };
 
-  /** Creates exactly one peer with stable audio and video transceivers */
-  const createPeer = (participantId) => {
-    const peerConnection = new PeerConnectionConstructor(rtcConfiguration);
-    const audioTransceiver = peerConnection.addTransceiver(MEDIA_KIND.AUDIO, {
-      direction: 'sendrecv',
-    });
-    const videoTransceiver = peerConnection.addTransceiver(MEDIA_KIND.VIDEO, {
-      direction: 'sendrecv',
-    });
-
-    peerConnections.set(participantId, peerConnection);
-    audioSenders.set(participantId, audioTransceiver.sender);
-    videoSenders.set(participantId, videoTransceiver.sender);
-    pendingIceCandidates.set(
-      participantId,
-      pendingIceCandidates.get(participantId) ?? [],
-    );
-
+  /** Binds signaling, media, and connection-state handlers to one peer */
+  const bindPeerConnectionEvents = ({ participantId, peerConnection }) => {
     peerConnection.onicecandidate = ({ candidate }) => {
       if (!candidate || disposed) {
         return;
@@ -187,6 +168,18 @@ export const createPeerManager = ({
     peerConnection.ontrack = (event) =>
       handleRemoteTrack({ participantId, event });
     peerConnection.onconnectionstatechange = () => {
+      const isActivePeer = isCurrentPeer({ participantId, peerConnection });
+
+      if (!isActivePeer) {
+        return;
+      }
+
+      if (peerConnection.connectionState === 'connected') {
+        onPeerRecovered({ participantId });
+
+        return;
+      }
+
       if (peerConnection.connectionState === 'failed') {
         reportPeerError({
           participantId,
@@ -194,42 +187,97 @@ export const createPeerManager = ({
         });
       }
     };
+  };
 
-    const setupPromise = Promise.all([
-      replacePeerTrack({
-        participantId,
-        kind: MEDIA_KIND.AUDIO,
-        track: getLocalTrack(MEDIA_KIND.AUDIO),
-      }),
-      replacePeerTrack({
-        participantId,
-        kind: MEDIA_KIND.VIDEO,
-        track: getLocalTrack(MEDIA_KIND.VIDEO),
-      }),
-    ]).finally(() => peerSetupPromises.delete(participantId));
+  /** Creates and registers a peer without choosing its negotiation role */
+  const createBasePeer = (participantId) => {
+    const peerConnection = new PeerConnectionConstructor(rtcConfiguration);
 
+    peerConnections.set(participantId, peerConnection);
+    pendingIceCandidates.set(
+      participantId,
+      pendingIceCandidates.get(participantId) ?? [],
+    );
+    bindPeerConnectionEvents({ participantId, peerConnection });
+
+    return peerConnection;
+  };
+
+  /** Places the latest local media tracks in registered peer senders */
+  const initializePeerSenders = async (participantId) => {
+    await Promise.all(
+      MEDIA_KINDS.map((kind) =>
+        replacePeerTrack({
+          participantId,
+          kind,
+          track: getLocalTrack(kind),
+        }),
+      ),
+    );
+  };
+
+  /** Creates an offerer peer with application-owned media transceivers */
+  const createOffererPeer = (participantId) => {
+    const peerConnection = createBasePeer(participantId);
+
+    MEDIA_KINDS.forEach((kind) => {
+      const { sender } = peerConnection.addTransceiver(kind, {
+        direction: 'sendrecv',
+      });
+      getSenderMap(kind).set(participantId, sender);
+    });
+
+    const setupPromise = initializePeerSenders(participantId).finally(() => {
+      const isCurrentSetup =
+        peerSetupPromises.get(participantId) === setupPromise;
+
+      if (isCurrentSetup) {
+        peerSetupPromises.delete(participantId);
+      }
+    });
     peerSetupPromises.set(participantId, setupPromise);
 
     return peerConnection;
   };
 
-  /** Returns the unique peer for a participant after its senders are initialized */
-  const getOrCreatePeer = async (participantId) => {
+  /** Returns the unique offerer peer for one remote participant */
+  const getOrCreateOffererPeer = (participantId) => {
     if (disposed) {
       throw new Error('Peer manager is disposed');
     }
 
-    const peerConnection =
-      peerConnections.get(participantId) ?? createPeer(participantId);
-    const setupPromise = peerSetupPromises.get(participantId);
+    return (
+      peerConnections.get(participantId) ?? createOffererPeer(participantId)
+    );
+  };
 
-    if (setupPromise) {
-      await setupPromise;
+  /** Returns an answerer peer without creating application transceivers */
+  const getOrCreateAnswererPeer = (participantId) => {
+    if (disposed) {
+      return null;
     }
 
-    return isCurrentPeer({ participantId, peerConnection })
-      ? peerConnection
-      : null;
+    return peerConnections.get(participantId) ?? createBasePeer(participantId);
+  };
+
+  /** Registers browser-created answerer transceivers for bidirectional media */
+  const initializeAnswererPeer = async ({ participantId, peerConnection }) => {
+    const transceivers = peerConnection.getTransceivers();
+
+    MEDIA_KINDS.forEach((kind) => {
+      const transceiver = transceivers.find(
+        ({ receiver }) => receiver?.track?.kind === kind,
+      );
+
+      if (!transceiver) {
+        throw new Error(`Remote offer is missing a ${kind} transceiver`);
+      }
+
+      transceiver.direction = 'sendrecv';
+      getSenderMap(kind).set(participantId, transceiver.sender);
+    });
+
+    await initializePeerSenders(participantId);
   };
 
   /** Flushes queued ICE candidates after a remote description becomes available */
@@ -254,9 +302,24 @@ export const createPeerManager = ({
 
   /** Creates and sends the newcomer-owned initial offer to one existing participant */
   const createOffer = async (participantId) => {
-    const peerConnection = await getOrCreatePeer(participantId);
+    const peerConnection = getOrCreateOffererPeer(participantId);
+    const setupPromise = peerSetupPromises.get(participantId);
 
-    if (!peerConnection) {
+    try {
+      if (setupPromise) {
+        await setupPromise;
+      }
+    } catch (error) {
+      if (!isCurrentPeer({ participantId, peerConnection })) {
+        return null;
+      }
+
+      removePeer(participantId);
+      reportPeerError({ participantId, error });
+      throw error;
+    }
+
+    if (!isCurrentPeer({ participantId, peerConnection })) {
       return null;
     }
 
@@ -280,6 +343,7 @@ export const createPeerManager = ({
         return null;
       }
 
+      removePeer(participantId);
       reportPeerError({ participantId, error });
       throw error;
     }
@@ -287,7 +351,7 @@ export const createPeerManager = ({
 
   /** Accepts an offer, flushes early ICE, and sends the answering description */
   const handleOffer = async ({ sourceParticipantId, description }) => {
-    const peerConnection = await getOrCreatePeer(sourceParticipantId);
+    const peerConnection = getOrCreateAnswererPeer(sourceParticipantId);
 
     if (!peerConnection) {
       return null;
@@ -295,8 +359,52 @@ export const createPeerManager = ({
 
     try {
       await peerConnection.setRemoteDescription(description);
+
+      if (
+        !isCurrentPeer({
+          participantId: sourceParticipantId,
+          peerConnection,
+        })
+      ) {
+        return null;
+      }
+
+      await initializeAnswererPeer({
+        participantId: sourceParticipantId,
+        peerConnection,
+      });
+
+      if (
+        !isCurrentPeer({
+          participantId: sourceParticipantId,
+          peerConnection,
+        })
+      ) {
+        return null;
+      }
+
       await flushPendingIceCandidates(sourceParticipantId);
+
+      if (
+        !isCurrentPeer({
+          participantId: sourceParticipantId,
+          peerConnection,
+        })
+      ) {
+        return null;
+      }
+
       const answer = await peerConnection.createAnswer();
+
+      if (
+        !isCurrentPeer({
+          participantId: sourceParticipantId,
+          peerConnection,
+        })
+      ) {
+        return null;
+      }
+
       await peerConnection.setLocalDescription(answer);
 
       if (
@@ -325,6 +433,7 @@ export const createPeerManager = ({
         return null;
       }
 
+      removePeer(sourceParticipantId);
       reportPeerError({ participantId: sourceParticipantId, error });
       throw error;
     }
@@ -332,9 +441,24 @@ export const createPeerManager = ({
 
   /** Applies an answer and then processes candidates that arrived before it */
   const handleAnswer = async ({ sourceParticipantId, description }) => {
-    const peerConnection = await getOrCreatePeer(sourceParticipantId);
+    const peerConnection = peerConnections.get(sourceParticipantId);
 
     if (!peerConnection) {
+      return;
+    }
+
+    const setupPromise = peerSetupPromises.get(sourceParticipantId);
+
+    if (setupPromise) {
+      await setupPromise;
+    }
+
+    if (
+      !isCurrentPeer({
+        participantId: sourceParticipantId,
+        peerConnection,
+      })
+    ) {
       return;
     }
 
@@ -351,6 +475,7 @@ export const createPeerManager = ({
         return;
       }
 
+      removePeer(sourceParticipantId);
       reportPeerError({ participantId: sourceParticipantId, error });
       throw error;
     }
@@ -379,9 +504,10 @@ export const createPeerManager = ({
   /** Replaces one media kind across all stable peer senders */
   const replaceTrack = async ({ kind, track }) => {
     const senderMap = getSenderMap(kind);
+    const participantIds = [...senderMap.keys()];
 
-    await Promise.all(
-      [...senderMap.keys()].map((participantId) =>
+    const results = await Promise.allSettled(
+      participantIds.map((participantId) =>
         replacePeerTrack({
           participantId,
           kind,
@@ -389,6 +515,25 @@ export const createPeerManager = ({
         }),
       ),
     );
+    const failures = [];
+
+    results.forEach((result, resultIndex) => {
+      const participantId = participantIds[resultIndex];
+
+      if (result.status === 'fulfilled') {
+        return;
+      }
+
+      failures.push(result.reason);
+      reportPeerError({ participantId, error: result.reason });
+    });
+
+    if (failures.length) {
+      throw new AggregateError(
+        failures,
+        `Failed to replace ${kind} track for some peers`,
+      );
+    }
   };
 
   /** Closes and forgets every object associated with one remote participant */

@@ -39,6 +39,48 @@ describe('createRoomSessionController', () => {
     expect(socket.disconnect).toHaveBeenCalledTimes(1);
   });
 
+  it('starts offers without waiting for the post-join media acknowledgement', async () => {
+    const mediaServices = [];
+    const peerServices = [];
+    const socket = createFakeSocket({ joinResponse: SUCCESSFUL_JOIN_RESPONSE });
+    const emitImplementation = socket.emit.getMockImplementation();
+    let mediaAcknowledgement = null;
+    socket.emit.mockImplementation((event, payload, acknowledgement) => {
+      if (event === SOCKET_EVENTS.PARTICIPANT_MEDIA_UPDATE) {
+        socket.outgoingEvents.push({ event, payload });
+        mediaAcknowledgement = acknowledgement;
+
+        return;
+      }
+
+      emitImplementation(event, payload, acknowledgement);
+    });
+    const controller = createRoomSessionController({
+      roomId: 'room-one',
+      displayName: 'Anna',
+      socketFactory: () => socket,
+      localMediaFactory: createFakeMediaFactory(mediaServices),
+      peerManagerFactory: createFakePeerFactory(peerServices),
+      webRtcSupportCheck: () => true,
+    });
+    const joinPromise = controller.join();
+
+    await vi.waitFor(() => {
+      expect(peerServices[0].createOffer).toHaveBeenCalledWith('remote');
+    });
+    expect(mediaAcknowledgement).toBeTypeOf('function');
+
+    mediaAcknowledgement({ ok: true, data: {} });
+    const joinResult = await joinPromise;
+
+    expect(joinResult).toMatchObject({ ok: true });
+    expect(controller.getSnapshot().status).toBe(ROOM_SESSION_STATUS.ACTIVE);
+    expect(socket.outgoingEvents).toContainEqual({
+      event: SOCKET_EVENTS.PARTICIPANT_MEDIA_UPDATE,
+      payload: { audioEnabled: true, videoEnabled: true },
+    });
+  });
+
   it('updates the self participant after a local camera toggle', async () => {
     const mediaServices = [];
     const peerServices = [];
@@ -84,6 +126,201 @@ describe('createRoomSessionController', () => {
       event: SOCKET_EVENTS.PARTICIPANT_MEDIA_UPDATE,
       payload: { audioEnabled: true, videoEnabled: true },
     });
+  });
+
+  it('publishes disabled camera state after a partial peer replacement failure', async () => {
+    const mediaServices = [];
+    const peerServices = [];
+    const socket = createFakeSocket({ joinResponse: SUCCESSFUL_JOIN_RESPONSE });
+    const controller = createRoomSessionController({
+      roomId: 'room-one',
+      displayName: 'Anna',
+      socketFactory: () => socket,
+      localMediaFactory: createFakeMediaFactory(mediaServices),
+      peerManagerFactory: createFakePeerFactory(peerServices),
+      webRtcSupportCheck: () => true,
+    });
+    await controller.join();
+    const outgoingEventCount = socket.outgoingEvents.length;
+    const replacementError = new AggregateError(
+      [new Error('Video replacement failed')],
+      'Failed to replace video track for some peers',
+    );
+    peerServices[0].replaceTrack.mockImplementationOnce(async () => {
+      peerServices[0].options.onPeerError({
+        participantId: 'failed-peer',
+        message: 'Peer video replacement failed',
+      });
+
+      throw replacementError;
+    });
+
+    const toggleResult = await controller.toggleCamera();
+
+    const selfParticipant = controller
+      .getSnapshot()
+      .participants.find(({ id }) => id === 'self');
+    expect(toggleResult).toMatchObject({ ok: true });
+    expect(controller.getSnapshot().mediaState.videoEnabled).toBe(false);
+    expect(selfParticipant.videoEnabled).toBe(false);
+    expect(controller.getSnapshot().peerErrors).toEqual({
+      'failed-peer': 'Peer video replacement failed',
+    });
+    expect(controller.getSnapshot().status).toBe(ROOM_SESSION_STATUS.ACTIVE);
+    expect(peerServices[0].replaceTrack).toHaveBeenCalledWith({
+      kind: 'video',
+      track: null,
+    });
+    expect(socket.outgoingEvents.slice(outgoingEventCount)).toContainEqual({
+      event: SOCKET_EVENTS.PARTICIPANT_MEDIA_UPDATE,
+      payload: { audioEnabled: true, videoEnabled: false },
+    });
+  });
+
+  it('publishes enabled camera state without rolling back successful peers', async () => {
+    const mediaServices = [];
+    const peerServices = [];
+    const socket = createFakeSocket({ joinResponse: SUCCESSFUL_JOIN_RESPONSE });
+    const controller = createRoomSessionController({
+      roomId: 'room-one',
+      displayName: 'Anna',
+      socketFactory: () => socket,
+      localMediaFactory: createFakeMediaFactory(mediaServices),
+      peerManagerFactory: createFakePeerFactory(peerServices),
+      webRtcSupportCheck: () => true,
+    });
+    await controller.join();
+    await controller.toggleCamera();
+    const outgoingEventCount = socket.outgoingEvents.length;
+    const replacementError = new AggregateError(
+      [new Error('Second peer replacement failed')],
+      'Failed to replace video track for some peers',
+    );
+    let successfulPeerTrack = null;
+    peerServices[0].replaceTrack.mockImplementationOnce(async ({ track }) => {
+      successfulPeerTrack = track;
+      peerServices[0].options.onPeerError({
+        participantId: 'failed-peer',
+        message: 'Peer video replacement failed',
+      });
+
+      throw replacementError;
+    });
+
+    const toggleResult = await controller.toggleCamera();
+
+    expect(toggleResult).toMatchObject({ ok: true });
+    expect(controller.getSnapshot().mediaState.videoEnabled).toBe(true);
+    expect(mediaServices[0].getTrack('video')).toEqual({ kind: 'video' });
+    expect(successfulPeerTrack).toEqual({ kind: 'video' });
+    expect(controller.getSnapshot().peerErrors).toEqual({
+      'failed-peer': 'Peer video replacement failed',
+    });
+    expect(controller.getSnapshot().status).toBe(ROOM_SESSION_STATUS.ACTIVE);
+    expect(socket.outgoingEvents.slice(outgoingEventCount)).toContainEqual({
+      event: SOCKET_EVENTS.PARTICIPANT_MEDIA_UPDATE,
+      payload: { audioEnabled: true, videoEnabled: true },
+    });
+  });
+
+  it('clears only the recovered participant peer error', async () => {
+    const mediaServices = [];
+    const peerServices = [];
+    const socket = createFakeSocket({ joinResponse: SUCCESSFUL_JOIN_RESPONSE });
+    const controller = createRoomSessionController({
+      roomId: 'room-one',
+      displayName: 'Anna',
+      socketFactory: () => socket,
+      localMediaFactory: createFakeMediaFactory(mediaServices),
+      peerManagerFactory: createFakePeerFactory(peerServices),
+      webRtcSupportCheck: () => true,
+    });
+    await controller.join();
+    peerServices[0].options.onPeerError({
+      participantId: 'remote',
+      message: 'Remote peer failed',
+    });
+    peerServices[0].options.onPeerError({
+      participantId: 'other-peer',
+      message: 'Other peer failed',
+    });
+
+    peerServices[0].options.onPeerRecovered({ participantId: 'remote' });
+
+    expect(controller.getSnapshot().peerErrors).toEqual({
+      'other-peer': 'Other peer failed',
+    });
+  });
+
+  it('removes only the leaving participant peer error', async () => {
+    const mediaServices = [];
+    const peerServices = [];
+    const socket = createFakeSocket({ joinResponse: SUCCESSFUL_JOIN_RESPONSE });
+    const controller = createRoomSessionController({
+      roomId: 'room-one',
+      displayName: 'Anna',
+      socketFactory: () => socket,
+      localMediaFactory: createFakeMediaFactory(mediaServices),
+      peerManagerFactory: createFakePeerFactory(peerServices),
+      webRtcSupportCheck: () => true,
+    });
+    await controller.join();
+    peerServices[0].options.onPeerError({
+      participantId: 'remote',
+      message: 'Remote peer failed',
+    });
+    peerServices[0].options.onPeerError({
+      participantId: 'other-peer',
+      message: 'Other peer failed',
+    });
+
+    socket.serverEmit({
+      event: SOCKET_EVENTS.ROOM_PARTICIPANT_LEFT,
+      payload: {
+        participantId: 'remote',
+        participants: controller
+          .getSnapshot()
+          .participants.filter(({ id }) => id !== 'remote'),
+        systemMessage: {
+          id: 'system-leave',
+          type: 'system',
+          text: 'Remote participant left',
+          timestamp: new Date().toISOString(),
+        },
+      },
+    });
+
+    expect(controller.getSnapshot().participants).not.toContainEqual(
+      expect.objectContaining({ id: 'remote' }),
+    );
+    expect(peerServices[0].removePeer).toHaveBeenCalledWith('remote');
+    expect(controller.getSnapshot().peerErrors).toEqual({
+      'other-peer': 'Other peer failed',
+    });
+  });
+
+  it('does not publish media state when the local camera toggle fails', async () => {
+    const mediaServices = [];
+    const peerServices = [];
+    const socket = createFakeSocket({ joinResponse: SUCCESSFUL_JOIN_RESPONSE });
+    const controller = createRoomSessionController({
+      roomId: 'room-one',
+      displayName: 'Anna',
+      socketFactory: () => socket,
+      localMediaFactory: createFakeMediaFactory(mediaServices),
+      peerManagerFactory: createFakePeerFactory(peerServices),
+      webRtcSupportCheck: () => true,
+    });
+    await controller.join();
+    const outgoingEventCount = socket.outgoingEvents.length;
+    const localMediaError = new Error('Camera permission was denied');
+    mediaServices[0].toggleVideo.mockRejectedValueOnce(localMediaError);
+
+    await expect(controller.toggleCamera()).rejects.toBe(localMediaError);
+
+    expect(controller.getSnapshot().mediaState.videoEnabled).toBe(true);
+    expect(peerServices[0].replaceTrack).not.toHaveBeenCalled();
+    expect(socket.outgoingEvents).toHaveLength(outgoingEventCount);
   });
 
   it('prevents a stale peer task from signaling through a retried socket', async () => {
@@ -225,7 +462,7 @@ describe('createRoomSessionController', () => {
     expect(remoteParticipant.videoEnabled).toBe(false);
   });
 
-  it('reconciles a device-ended track with stable senders and the server', async () => {
+  it('publishes a device-ended track after a partial peer replacement failure', async () => {
     const mediaServices = [];
     const peerServices = [];
     const socket = createFakeSocket({ joinResponse: SUCCESSFUL_JOIN_RESPONSE });
@@ -238,14 +475,60 @@ describe('createRoomSessionController', () => {
       webRtcSupportCheck: () => true,
     });
     await controller.join();
+    const outgoingEventCount = socket.outgoingEvents.length;
+    const replacementError = new AggregateError(
+      [new Error('Ended track replacement failed')],
+      'Failed to replace video track for some peers',
+    );
+    peerServices[0].replaceTrack.mockImplementationOnce(async () => {
+      peerServices[0].options.onPeerError({
+        participantId: 'failed-peer',
+        message: 'Peer video replacement failed',
+      });
 
-    await mediaServices[0].endTrack('video');
+      throw replacementError;
+    });
 
+    await expect(mediaServices[0].endTrack('video')).resolves.toBeUndefined();
+
+    expect(controller.getSnapshot().mediaState.videoEnabled).toBe(false);
+    expect(controller.getSnapshot().peerErrors).toEqual({
+      'failed-peer': 'Peer video replacement failed',
+    });
     expect(peerServices[0].replaceTrack).toHaveBeenCalledWith({
       kind: 'video',
       track: null,
     });
-    expect(socket.outgoingEvents).toContainEqual({
+    expect(socket.outgoingEvents.slice(outgoingEventCount)).toContainEqual({
+      event: SOCKET_EVENTS.PARTICIPANT_MEDIA_UPDATE,
+      payload: { audioEnabled: true, videoEnabled: false },
+    });
+  });
+
+  it('handles an unexpected ended-track replacement error without rejection', async () => {
+    const mediaServices = [];
+    const peerServices = [];
+    const socket = createFakeSocket({ joinResponse: SUCCESSFUL_JOIN_RESPONSE });
+    const controller = createRoomSessionController({
+      roomId: 'room-one',
+      displayName: 'Anna',
+      socketFactory: () => socket,
+      localMediaFactory: createFakeMediaFactory(mediaServices),
+      peerManagerFactory: createFakePeerFactory(peerServices),
+      webRtcSupportCheck: () => true,
+    });
+    await controller.join();
+    const outgoingEventCount = socket.outgoingEvents.length;
+    const replacementError = new Error('Unexpected sender replacement failure');
+    peerServices[0].replaceTrack.mockRejectedValueOnce(replacementError);
+
+    await expect(mediaServices[0].endTrack('video')).resolves.toBeUndefined();
+
+    expect(controller.getSnapshot().mediaState.videoEnabled).toBe(false);
+    expect(controller.getSnapshot().mediaWarnings).toContain(
+      replacementError.message,
+    );
+    expect(socket.outgoingEvents.slice(outgoingEventCount)).toContainEqual({
       event: SOCKET_EVENTS.PARTICIPANT_MEDIA_UPDATE,
       payload: { audioEnabled: true, videoEnabled: false },
     });

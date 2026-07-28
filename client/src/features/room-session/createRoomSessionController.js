@@ -57,6 +57,28 @@ export const createRoomSessionController = ({
         subscribers.forEach((subscriber) => subscriber());
     };
 
+    /** Removes one recovered or departed participant error without affecting others */
+    const clearPeerError = (participantId) => {
+        if (!(participantId in snapshot.peerErrors)) {
+            return;
+        }
+
+        const nextPeerErrors = { ...snapshot.peerErrors };
+        delete nextPeerErrors[participantId];
+        setSnapshot({ peerErrors: nextPeerErrors });
+    };
+
+    /** Adds one non-fatal media warning while keeping the room active */
+    const reportNonFatalMediaError = (error) => {
+        const message = error?.message ?? ROOM_SESSION_TEXT.PEER_CONNECTION_FAILED;
+
+        if (snapshot.mediaWarnings.includes(message)) {
+            return;
+        }
+
+        setSnapshot({ mediaWarnings: [...snapshot.mediaWarnings, message] });
+    };
+
     /** Returns whether an async callback belongs to the current join attempt */
     const isCurrentGeneration = (attemptGeneration) =>
         canPublish && generation === attemptGeneration;
@@ -127,6 +149,46 @@ export const createRoomSessionController = ({
             event: SOCKET_EVENTS.PARTICIPANT_MEDIA_UPDATE,
             payload: localMediaManager.getState(),
         });
+    };
+
+    /** Publishes media state without escalating a non-fatal synchronization failure */
+    const publishMediaStateSafely = async ({ attemptSocket, attemptGeneration }) => {
+        try {
+            const publishResult = await publishMediaState({
+                attemptSocket,
+                attemptGeneration,
+            });
+
+            if (!publishResult.ok && isCurrentGeneration(attemptGeneration)) {
+                reportNonFatalMediaError(publishResult.error);
+            }
+
+            return publishResult;
+        } catch (error) {
+            if (isCurrentGeneration(attemptGeneration)) {
+                reportNonFatalMediaError(error);
+            }
+
+            return createFailure({
+                code: CLIENT_ERROR_CODE.INTERNAL_ERROR,
+                message: error?.message ?? ROOM_SESSION_TEXT.PEER_CONNECTION_FAILED,
+            });
+        }
+    };
+
+    /** Replaces peer tracks without escalating already reported peer-local failures */
+    const replaceTrackAcrossPeers = async ({ attemptPeerManager, kind, track }) => {
+        if (!attemptPeerManager) {
+            return;
+        }
+
+        try {
+            await attemptPeerManager.replaceTrack({ kind, track });
+        } catch (error) {
+            if (!(error instanceof AggregateError)) {
+                throw error;
+            }
+        }
     };
 
     /** Runs an incoming peer operation without creating an unhandled promise rejection */
@@ -240,6 +302,7 @@ export const createRoomSessionController = ({
             listener: guarded(({ participantId, participants, systemMessage }) => {
                 pendingParticipantMediaStates.delete(participantId);
                 peerManager?.removePeer(participantId);
+                clearPeerError(participantId);
                 setSnapshot({
                     participants: Array.isArray(participants)
                         ? participants
@@ -348,8 +411,25 @@ export const createRoomSessionController = ({
                     return;
                 }
 
-                await attemptPeerManager?.replaceTrack({ kind, track: null });
-                await publishMediaState({ attemptSocket, attemptGeneration });
+                try {
+                    await replaceTrackAcrossPeers({
+                        attemptPeerManager,
+                        kind,
+                        track: null,
+                    });
+                } catch (error) {
+                    if (!isCurrentGeneration(attemptGeneration)) {
+                        return;
+                    }
+
+                    reportNonFatalMediaError(error);
+                }
+
+                if (!isCurrentGeneration(attemptGeneration)) {
+                    return;
+                }
+
+                await publishMediaStateSafely({ attemptSocket, attemptGeneration });
             },
         });
         const attemptMediaManager = localMediaManager;
@@ -381,6 +461,11 @@ export const createRoomSessionController = ({
                     setSnapshot({
                         peerErrors: { ...snapshot.peerErrors, [participantId]: message },
                     });
+                }
+            },
+            onPeerRecovered: ({ participantId }) => {
+                if (isCurrentGeneration(attemptGeneration)) {
+                    clearPeerError(participantId);
                 }
             },
         });
@@ -525,9 +610,7 @@ export const createRoomSessionController = ({
                 participants = [],
                 messages = [],
             } = joinResult.data;
-            const reconciledParticipants = participants.map(
-                applyPendingParticipantMediaState,
-            );
+            const reconciledParticipants = participants.map(applyPendingParticipantMediaState);
             pendingParticipantMediaStates.clear();
             setSnapshot({
                 status: ROOM_SESSION_STATUS.ACTIVE,
@@ -536,13 +619,14 @@ export const createRoomSessionController = ({
                 participants: reconciledParticipants,
                 messages,
             });
-            publishMediaState({
+            const mediaPublishPromise = publishMediaStateSafely({
                 attemptSocket: socket,
                 attemptGeneration,
             });
             await Promise.allSettled(
                 existingParticipants.map(({ id }) => peerManager.createOffer(id)),
             );
+            await mediaPublishPromise;
 
             return joinResult;
         } catch {
@@ -598,7 +682,7 @@ export const createRoomSessionController = ({
             });
         }
 
-        await attemptPeerManager.replaceTrack({ kind, track });
+        await replaceTrackAcrossPeers({ attemptPeerManager, kind, track });
 
         return publishMediaState({ attemptSocket, attemptGeneration });
     };
