@@ -64,16 +64,37 @@
   min-width: 0;
   min-height: 0;
   gap: $space-3;
+  grid-template-areas:
+    'notices'
+    'video'
+    'controls';
   grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.callAreaWithoutNotices {
+  grid-template-areas:
+    'video'
+    'controls';
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 
 .notices {
   display: grid;
   gap: $space-2;
+  grid-area: notices;
 
   &:empty {
     display: none;
   }
+}
+
+.videoGrid {
+  grid-area: video;
+}
+
+.roomControls {
+  align-self: end;
+  grid-area: controls;
 }
 
 .sidebar {

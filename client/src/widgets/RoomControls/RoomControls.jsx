@@ -43,6 +43,7 @@ const MediaToggleButton = memo(MediaToggleButtonComponent);
 
 /** Room actions for local media, invitation, sound, and leaving */
 const RoomControlsComponent = ({
+    className = '',
     mediaState,
     onToggleMicrophone,
     onToggleCamera,
@@ -54,6 +55,7 @@ const RoomControlsComponent = ({
     const [copyStatus, setCopyStatus] = useState('');
     const { actionError, isActionPending, runPendingAction } = usePendingRoomAction();
     const statusMessage = actionError || copyStatus;
+    const wrapperClassName = cn(styles.wrapper, className);
 
     useEffect(() => {
         mountedReference.current = true;
@@ -95,7 +97,7 @@ const RoomControlsComponent = ({
     }, [onLeave, runPendingAction]);
 
     return (
-        <div aria-label="Управление комнатой" className={styles.wrapper}>
+        <div aria-label="Управление комнатой" className={wrapperClassName}>
             <div className={styles.controls}>
                 <MediaToggleButton
                     DisabledIcon={MicOff}
@@ -138,4 +140,3 @@ const RoomControlsComponent = ({
 
 /** Memoized room controls that skip unrelated room-page renders */
 export const RoomControls = memo(RoomControlsComponent);
-

@@ -24,6 +24,7 @@ vi.mock('../../features/room-session', () => ({
 }));
 
 import { RoomPage } from './RoomPage';
+import styles from './RoomPage.module.scss';
 
 /** Builds a complete mocked session value for a selected UI status */
 const createSessionValue = ({ status, error = null, ...overrides }) => ({
@@ -132,7 +133,7 @@ describe('RoomPage states', () => {
   });
 
   it('renders an active room with a media-device warning', () => {
-    renderRoomPage({
+    const { container } = renderRoomPage({
       status: sessionStatus.ACTIVE,
       mediaWarnings: [
         { code: 'VIDEO_UNAVAILABLE', message: 'Камера недоступна' },
@@ -141,6 +142,22 @@ describe('RoomPage states', () => {
 
     expect(screen.getByText('Камера недоступна')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Встреча' })).toBeVisible();
+    expect(container.querySelector(`.${styles.callArea}`)).not.toHaveClass(
+      styles.callAreaWithoutNotices,
+    );
+  });
+
+  it('keeps video and controls in explicit grid areas without notices', () => {
+    const { container } = renderRoomPage({ status: sessionStatus.ACTIVE });
+    const callArea = container.querySelector(`.${styles.callArea}`);
+
+    expect(callArea).toHaveClass(styles.callAreaWithoutNotices);
+    expect(
+      container.querySelector(`.${styles.videoGrid}`),
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector(`.${styles.roomControls}`),
+    ).toBeInTheDocument();
   });
 
   it('recovers remote autoplay after the explicit sound gesture', async () => {

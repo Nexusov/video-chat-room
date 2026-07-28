@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import cn from 'classnames';
 import { useNavigate, useParams } from 'react-router-dom';
 import { usePendingParticipant } from '../../app/model/PendingParticipantContext';
 import { useRoomSession } from '../../features/room-session';
@@ -72,6 +73,12 @@ export const RoomPage = () => {
   const { handleEnableSound, handlePlaybackBlocked, isAutoplayBlocked } =
     useAutoplayRecovery({ onError: setActionError });
   const shouldShowRoomStatus = Boolean(ROOM_STATUS_CONFIG[status]);
+  const hasRoomNotices = Boolean(
+    normalizedMediaWarnings.length || isAutoplayBlocked || actionError,
+  );
+  const callAreaClassName = cn(styles.callArea, {
+    [styles.callAreaWithoutNotices]: !hasRoomNotices,
+  });
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -171,7 +178,7 @@ export const RoomPage = () => {
       </header>
 
       <section className={styles.workspace}>
-        <div className={styles.callArea}>
+        <div className={callAreaClassName}>
           <div className={styles.notices}>
             {normalizedMediaWarnings.map(({ key, message }) => (
               <Notice key={key}>{message}</Notice>
@@ -187,6 +194,7 @@ export const RoomPage = () => {
           </div>
 
           <VideoGrid
+            className={styles.videoGrid}
             getRemoteStream={getRemoteStream}
             localStream={localStream}
             onPlaybackBlocked={handlePlaybackBlocked}
@@ -196,6 +204,7 @@ export const RoomPage = () => {
           />
 
           <RoomControls
+            className={styles.roomControls}
             mediaState={safeMediaState}
             onEnableSound={handleEnableSound}
             onLeave={handleLeave}

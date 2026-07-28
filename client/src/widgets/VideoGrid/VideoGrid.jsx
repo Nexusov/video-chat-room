@@ -3,8 +3,12 @@ import { VideoTile } from './ui/VideoTile/VideoTile';
 import { createVideoTiles } from './utils/createVideoTiles';
 import styles from './VideoGrid.module.scss';
 
-/** Adaptive media grid for the local participant and up to three peers */
+const MINIMUM_LAYOUT_PARTICIPANTS = 1;
+const MAXIMUM_LAYOUT_PARTICIPANTS = 4;
+
+/** Adaptive media grid for the current room participants */
 export const VideoGrid = ({
+  className = '',
   participants,
   selfParticipantId,
   localStream,
@@ -19,7 +23,18 @@ export const VideoGrid = ({
     getRemoteStream,
     peerErrors,
   });
-  const gridClassName = cn(styles.grid, styles[`participants${tiles.length}`]);
+  const participantCount = tiles.length;
+  const boundedParticipantCount = Math.min(
+    Math.max(participantCount, MINIMUM_LAYOUT_PARTICIPANTS),
+    MAXIMUM_LAYOUT_PARTICIPANTS,
+  );
+  const participantCountClassName =
+    styles[`participants${boundedParticipantCount}`];
+  const gridClassName = cn(
+    styles.grid,
+    participantCountClassName,
+    className,
+  );
 
   return (
     <section aria-label="Видеопотоки участников" className={gridClassName}>

@@ -1,6 +1,14 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { VideoGrid } from './VideoGrid';
+import styles from './VideoGrid.module.scss';
+
+const GRID_LAYOUT_CASES = [
+  { participantCount: 1, expectedClassName: styles.participants1 },
+  { participantCount: 2, expectedClassName: styles.participants2 },
+  { participantCount: 3, expectedClassName: styles.participants3 },
+  { participantCount: 4, expectedClassName: styles.participants4 },
+];
 
 const PARTICIPANTS = [
   {
@@ -17,7 +25,68 @@ const PARTICIPANTS = [
   },
 ];
 
+/** Creates participants for checking each responsive grid density */
+const createParticipants = (participantCount) => {
+  return [...Array(participantCount).keys()].map((participantIndex) => ({
+    id: `participant-${participantIndex}`,
+    displayName: `Participant ${participantIndex}`,
+    audioEnabled: false,
+    videoEnabled: false,
+  }));
+};
+
 describe('VideoGrid', () => {
+  it.each(GRID_LAYOUT_CASES)(
+    'uses the expected layout for $participantCount participants',
+    ({ participantCount, expectedClassName }) => {
+      const { container } = render(
+        <VideoGrid
+          getRemoteStream={() => null}
+          localStream={null}
+          onPlaybackBlocked={vi.fn()}
+          participants={createParticipants(participantCount)}
+          peerErrors={{}}
+          selfParticipantId="missing-self"
+        />,
+      );
+
+      expect(container.querySelector('section')).toHaveClass(
+        expectedClassName,
+      );
+    },
+  );
+
+  it('keeps the same layout class when a participant toggles the camera', () => {
+    const participants = createParticipants(2);
+    const { container, rerender } = render(
+      <VideoGrid
+        getRemoteStream={() => null}
+        localStream={null}
+        onPlaybackBlocked={vi.fn()}
+        participants={participants}
+        peerErrors={{}}
+        selfParticipantId="missing-self"
+      />,
+    );
+    const grid = container.querySelector('section');
+
+    rerender(
+      <VideoGrid
+        getRemoteStream={() => null}
+        localStream={null}
+        onPlaybackBlocked={vi.fn()}
+        participants={participants.map((participant) => ({
+          ...participant,
+          videoEnabled: true,
+        }))}
+        peerErrors={{}}
+        selfParticipantId="missing-self"
+      />,
+    );
+
+    expect(grid).toHaveClass(styles.participants2);
+  });
+
   it('renders a self-view and remote media placeholders', () => {
     render(
       <VideoGrid
