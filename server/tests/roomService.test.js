@@ -219,4 +219,29 @@ describe('room service', () => {
       }).errorCode,
     ).toBe(SocketErrorCodes.CROSS_ROOM_SIGNALING);
   });
+
+  it('returns current detached join data for an active participant', () => {
+    const roomService = createRoomService();
+    roomService.joinRoom(createJoinValues(1));
+    roomService.joinRoom(createJoinValues(2));
+    roomService.updateParticipantMedia({
+      participantId: 'participant-1',
+      audioEnabled: true,
+      videoEnabled: false,
+    });
+
+    const joinSnapshot = roomService.getJoinSnapshot('participant-2');
+
+    expect(joinSnapshot.existingParticipants).toEqual([
+      expect.objectContaining({
+        id: 'participant-1',
+        videoEnabled: false,
+      }),
+    ]);
+    expect(joinSnapshot.participants).toHaveLength(2);
+
+    roomService.removeParticipant('participant-2');
+
+    expect(roomService.getJoinSnapshot('participant-2')).toBeNull();
+  });
 });

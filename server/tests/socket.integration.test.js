@@ -224,6 +224,30 @@ describe('Socket.io room integration', () => {
         expect(secondJoin.data.messages[1].text).toBe('Сообщение до входа');
     });
 
+    it('returns the latest existing participant media state on join', async () => {
+        const firstSocket = await connectClient();
+        await joinClient({ socket: firstSocket, displayName: 'Источник' });
+        await emitWithAcknowledgement({
+            socket: firstSocket,
+            eventName: SocketEvents.PARTICIPANT_MEDIA_UPDATE,
+            payload: { audioEnabled: true, videoEnabled: false },
+        });
+        const secondSocket = await connectClient();
+        const secondJoin = await joinClient({
+            socket: secondSocket,
+            displayName: 'Получатель',
+        });
+        const existingParticipant = secondJoin.data.existingParticipants.find(
+            ({ id }) => id === firstSocket.id,
+        );
+        const listedParticipant = secondJoin.data.participants.find(
+            ({ id }) => id === firstSocket.id,
+        );
+
+        expect(existingParticipant.videoEnabled).toBe(false);
+        expect(listedParticipant.videoEnabled).toBe(false);
+    });
+
     it('rejects the fifth participant with ROOM_FULL', async () => {
         for (
             let participantNumber = 1;
@@ -711,4 +735,3 @@ describe('Socket.io room integration', () => {
         });
     });
 });
-

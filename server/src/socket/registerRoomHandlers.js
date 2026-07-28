@@ -262,6 +262,35 @@ const createJoinHandler = ({ socket, roomService, logger }) => {
             return;
         }
 
+        const joinSnapshot = roomService.getJoinSnapshot(socket.id);
+
+        if (!joinSnapshot) {
+            const pendingRoomJoin = rollbackPendingRoomJoin({ socket, roomService });
+            const socketLeaveFailed = await leavePendingSocketRoom({
+                socket,
+                pendingRoomJoin,
+                logger,
+            });
+            const shouldDisconnect = socketLeaveFailed && socket.connected;
+
+            if (shouldDisconnect) {
+                scheduleForcedSocketDisconnect(socket);
+            } else if (socket.connected) {
+                socket.data.roomLifecycleState = SocketRoomLifecycleState.IDLE;
+            }
+
+            if (socket.connected) {
+                sendAcknowledgement({
+                    acknowledge,
+                    response: createErrorAcknowledgement({
+                        errorCode: SocketErrorCodes.NOT_JOINED,
+                    }),
+                });
+            }
+
+            return;
+        }
+
         socket.data.pendingRoomJoin = null;
         socket.data.forceDisconnectPending = false;
         socket.data.roomLifecycleState = SocketRoomLifecycleState.ACTIVE;
@@ -270,9 +299,9 @@ const createJoinHandler = ({ socket, roomService, logger }) => {
             acknowledge,
             response: createSuccessAcknowledgement({
                 selfParticipantId: socket.id,
-                existingParticipants: joinResult.existingParticipants,
-                participants: joinResult.participants,
-                messages: joinResult.messages,
+                existingParticipants: joinSnapshot.existingParticipants,
+                participants: joinSnapshot.participants,
+                messages: joinSnapshot.messages,
             }),
         });
         socket.to(socketRoomName).emit(SocketEvents.ROOM_PARTICIPANT_JOINED, {
@@ -610,4 +639,3 @@ export const registerRoomHandlers = ({ socketServer, socket, roomService, logger
         }
     });
 };
-

@@ -110,6 +110,69 @@ const waitForImmediate = () =>
   });
 
 describe('room handler lifecycle', () => {
+  it('returns current participant media after an asynchronous socket join', async () => {
+    const joinDeferred = createDeferred();
+    const joinStarted = createDeferred();
+    const join = vi.fn(async () => {
+      joinStarted.resolve();
+      await joinDeferred.promise;
+    });
+    const { listeners, roomService } = createHandlerHarness({ join });
+    roomService.joinRoom({
+      roomId: ROOM_ID,
+      participantId: 'existing-participant',
+      displayName: 'Мария',
+      audioEnabled: true,
+      videoEnabled: true,
+    });
+    const joinAcknowledgementPromise = triggerSocketEvent({
+      listeners,
+      eventName: SocketEvents.ROOM_JOIN,
+      payload: createJoinPayload(),
+    });
+    await joinStarted.promise;
+
+    roomService.updateParticipantMedia({
+      participantId: 'existing-participant',
+      audioEnabled: true,
+      videoEnabled: false,
+    });
+    joinDeferred.resolve();
+    const acknowledgement = await joinAcknowledgementPromise;
+    const existingParticipant = acknowledgement.data.existingParticipants.find(
+      ({ id }) => id === 'existing-participant',
+    );
+
+    expect(existingParticipant.videoEnabled).toBe(false);
+  });
+
+  it('disconnects when a missing join snapshot cannot leave the socket room', async () => {
+    const { listeners, roomService, socket } = createHandlerHarness();
+    vi.spyOn(roomService, 'getJoinSnapshot').mockReturnValue(null);
+    socket.leave.mockRejectedValueOnce(new Error('Adapter leave failed'));
+
+    const acknowledgement = await triggerSocketEvent({
+      listeners,
+      eventName: SocketEvents.ROOM_JOIN,
+      payload: createJoinPayload(),
+    });
+    const repeatedJoinAcknowledgement = await triggerSocketEvent({
+      listeners,
+      eventName: SocketEvents.ROOM_JOIN,
+      payload: createJoinPayload(),
+    });
+
+    expect(acknowledgement.error.code).toBe(SocketErrorCodes.NOT_JOINED);
+    expect(repeatedJoinAcknowledgement.error.code).toBe(
+      SocketErrorCodes.ALREADY_JOINED,
+    );
+    expect(roomService.getRoomSnapshot(ROOM_ID)).toBeNull();
+
+    await waitForImmediate();
+
+    expect(socket.disconnect).toHaveBeenCalledWith(true);
+  });
+
   it('rejects chat, media and signaling while socket.join is pending', async () => {
     const joinDeferred = createDeferred();
     const joinStarted = createDeferred();

@@ -208,6 +208,24 @@ export const createRoomService = ({ now = Date.now } = {}) => {
     };
   };
 
+  /** Returns current join data for one canonical room participant */
+  const getJoinSnapshot = (participantId) => {
+    const roomId = participantRoomIds.get(participantId);
+    const room = roomId ? rooms.get(roomId) : null;
+
+    if (!room?.participants.has(participantId)) {
+      return null;
+    }
+
+    const participants = getParticipants(room);
+
+    return {
+      existingParticipants: participants.filter(({ id }) => id !== participantId),
+      participants,
+      messages: getMessages(room),
+    };
+  };
+
   /** Adds a server-authored user message to the sender's room */
   const addUserMessage = ({ participantId, text }) => {
     const roomId = participantRoomIds.get(participantId);
@@ -295,6 +313,7 @@ export const createRoomService = ({ now = Date.now } = {}) => {
     rollbackJoin,
     removeParticipant,
     updateParticipantMedia,
+    getJoinSnapshot,
     addUserMessage,
     findSignalingTarget,
     getRoomSnapshot,
