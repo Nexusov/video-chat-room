@@ -4,6 +4,8 @@
 
 Аудио и видео передаются напрямую между браузерами через WebRTC mesh, а Socket.io используется для сигналинга, чата и синхронизации состояния комнаты.
 
+> **Ветка `deploy`** предназначена для раздельного размещения React/Vite frontend на Vercel и Node.js/Socket.io backend на Render. Локальная one-origin версия, где Node.js раздаёт собранный клиент, находится в ветке [`main`](https://github.com/Nexusov/video-chat-room/tree/main).
+
 ## Быстрый запуск
 
 Требования:
