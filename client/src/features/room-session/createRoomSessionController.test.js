@@ -68,6 +68,22 @@ describe('createRoomSessionController', () => {
       event: SOCKET_EVENTS.PARTICIPANT_MEDIA_UPDATE,
       payload: { audioEnabled: true, videoEnabled: false },
     });
+
+    await controller.toggleCamera();
+
+    const enabledSelfParticipant = controller
+      .getSnapshot()
+      .participants.find(({ id }) => id === 'self');
+    expect(controller.getSnapshot().mediaState.videoEnabled).toBe(true);
+    expect(enabledSelfParticipant.videoEnabled).toBe(true);
+    expect(peerServices[0].replaceTrack).toHaveBeenLastCalledWith({
+      kind: 'video',
+      track: { kind: 'video' },
+    });
+    expect(socket.outgoingEvents).toContainEqual({
+      event: SOCKET_EVENTS.PARTICIPANT_MEDIA_UPDATE,
+      payload: { audioEnabled: true, videoEnabled: true },
+    });
   });
 
   it('prevents a stale peer task from signaling through a retried socket', async () => {
@@ -168,6 +184,45 @@ describe('createRoomSessionController', () => {
     );
     expect(mediaServices[0].stop).toHaveBeenCalledTimes(1);
     expect(peerServices[0].close).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a media update received before the join acknowledgement', async () => {
+    const mediaServices = [];
+    const peerServices = [];
+    const socket = createFakeSocket({
+      joinResponse: SUCCESSFUL_JOIN_RESPONSE,
+      deferJoinAcknowledgement: true,
+    });
+    const controller = createRoomSessionController({
+      roomId: 'room-one',
+      displayName: 'Анна',
+      socketFactory: () => socket,
+      localMediaFactory: createFakeMediaFactory(mediaServices),
+      peerManagerFactory: createFakePeerFactory(peerServices),
+      webRtcSupportCheck: () => true,
+    });
+    const joinPromise = controller.join();
+    await vi.waitFor(() => {
+      expect(socket.outgoingEvents).toContainEqual(
+        expect.objectContaining({ event: SOCKET_EVENTS.ROOM_JOIN }),
+      );
+    });
+
+    socket.serverEmit({
+      event: SOCKET_EVENTS.PARTICIPANT_MEDIA_UPDATED,
+      payload: {
+        participantId: 'remote',
+        audioEnabled: true,
+        videoEnabled: false,
+      },
+    });
+    socket.respondToJoin();
+    await joinPromise;
+
+    const remoteParticipant = controller
+      .getSnapshot()
+      .participants.find(({ id }) => id === 'remote');
+    expect(remoteParticipant.videoEnabled).toBe(false);
   });
 
   it('reconciles a device-ended track with stable senders and the server', async () => {

@@ -3,6 +3,8 @@ import { MEDIA_KIND, RTC_CONFIGURATION } from '../../config/constants';
 import { serializeDescription } from './utils/serializeDescription';
 import { serializeIceCandidate } from './utils/serializeIceCandidate';
 
+const REMOTE_TRACK_STATE_EVENTS = ['mute', 'unmute', 'ended'];
+
 /** Creates and owns all WebRTC objects for one mesh room session */
 export const createPeerManager = ({
   getLocalTrack,
@@ -22,7 +24,16 @@ export const createPeerManager = ({
   const audioSenders = new Map();
   const videoSenders = new Map();
   const peerSetupPromises = new Map();
+  const senderReplacementPromises = new WeakMap();
+  const remoteTrackListenerCleanups = new Map();
   let disposed = false;
+
+  /** Returns whether a peer still belongs to the active manager lifecycle */
+  const isCurrentPeer = ({ participantId, peerConnection }) => {
+    return (
+      !disposed && peerConnections.get(participantId) === peerConnection
+    );
+  };
 
   /** Reports an isolated peer error without interrupting other room connections */
   const reportPeerError = ({ participantId, error }) => {
@@ -42,7 +53,7 @@ export const createPeerManager = ({
   const getSenderMap = (kind) =>
     kind === MEDIA_KIND.AUDIO ? audioSenders : videoSenders;
 
-  /** Replaces one peer sender track while keeping failures local to that peer */
+  /** Replaces one sender track in request order while keeping failures peer-local */
   const replacePeerTrack = async ({ participantId, kind, track }) => {
     const sender = getSenderMap(kind).get(participantId);
 
@@ -50,11 +61,72 @@ export const createPeerManager = ({
       return;
     }
 
-    try {
-      await sender.replaceTrack(track);
-    } catch (error) {
-      reportPeerError({ participantId, error });
+    const previousReplacement =
+      senderReplacementPromises.get(sender) ?? Promise.resolve();
+    const replacementPromise = previousReplacement.then(async () => {
+      const isCurrentSender =
+        !disposed && getSenderMap(kind).get(participantId) === sender;
+
+      if (!isCurrentSender) {
+        return;
+      }
+
+      try {
+        await sender.replaceTrack(track);
+      } catch (error) {
+        const shouldReportError =
+          !disposed && getSenderMap(kind).get(participantId) === sender;
+
+        if (shouldReportError) {
+          reportPeerError({ participantId, error });
+        }
+      }
+    });
+    senderReplacementPromises.set(sender, replacementPromise);
+    await replacementPromise;
+
+    if (senderReplacementPromises.get(sender) === replacementPromise) {
+      senderReplacementPromises.delete(sender);
     }
+  };
+
+  /** Publishes the current remote stream after a receiver-track state change */
+  const publishRemoteStream = (participantId) => {
+    const remoteStream = remoteStreams.get(participantId);
+
+    if (!remoteStream) {
+      return;
+    }
+
+    onRemoteStream({ participantId, stream: remoteStream });
+  };
+
+  /** Observes mute, unmute, and ended transitions for one remote track */
+  const observeRemoteTrack = ({ participantId, track }) => {
+    if (typeof track.addEventListener !== 'function') {
+      return;
+    }
+
+    const participantTrackCleanups =
+      remoteTrackListenerCleanups.get(participantId) ?? new Map();
+
+    if (participantTrackCleanups.has(track)) {
+      return;
+    }
+
+    const handleTrackStateChange = () => publishRemoteStream(participantId);
+    REMOTE_TRACK_STATE_EVENTS.forEach((eventName) => {
+      track.addEventListener(eventName, handleTrackStateChange);
+    });
+    participantTrackCleanups.set(track, () => {
+      REMOTE_TRACK_STATE_EVENTS.forEach((eventName) => {
+        track.removeEventListener(eventName, handleTrackStateChange);
+      });
+    });
+    remoteTrackListenerCleanups.set(
+      participantId,
+      participantTrackCleanups,
+    );
   };
 
   /** Publishes a remote stream whenever a peer supplies a new media track */
@@ -75,7 +147,8 @@ export const createPeerManager = ({
       remoteStream.addTrack(event.track);
     }
 
-    onRemoteStream({ participantId, stream: remoteStream });
+    observeRemoteTrack({ participantId, track: event.track });
+    publishRemoteStream(participantId);
   };
 
   /** Creates exactly one peer with stable audio and video transceivers */
@@ -154,7 +227,9 @@ export const createPeerManager = ({
       await setupPromise;
     }
 
-    return peerConnection;
+    return isCurrentPeer({ participantId, peerConnection })
+      ? peerConnection
+      : null;
   };
 
   /** Flushes queued ICE candidates after a remote description becomes available */
@@ -181,9 +256,17 @@ export const createPeerManager = ({
   const createOffer = async (participantId) => {
     const peerConnection = await getOrCreatePeer(participantId);
 
+    if (!peerConnection) {
+      return null;
+    }
+
     try {
       const offer = await peerConnection.createOffer();
       await peerConnection.setLocalDescription(offer);
+
+      if (!isCurrentPeer({ participantId, peerConnection })) {
+        return null;
+      }
 
       return await sendSignal({
         event: SOCKET_EVENTS.WEBRTC_OFFER,
@@ -193,6 +276,10 @@ export const createPeerManager = ({
         },
       });
     } catch (error) {
+      if (!isCurrentPeer({ participantId, peerConnection })) {
+        return null;
+      }
+
       reportPeerError({ participantId, error });
       throw error;
     }
@@ -202,11 +289,24 @@ export const createPeerManager = ({
   const handleOffer = async ({ sourceParticipantId, description }) => {
     const peerConnection = await getOrCreatePeer(sourceParticipantId);
 
+    if (!peerConnection) {
+      return null;
+    }
+
     try {
       await peerConnection.setRemoteDescription(description);
       await flushPendingIceCandidates(sourceParticipantId);
       const answer = await peerConnection.createAnswer();
       await peerConnection.setLocalDescription(answer);
+
+      if (
+        !isCurrentPeer({
+          participantId: sourceParticipantId,
+          peerConnection,
+        })
+      ) {
+        return null;
+      }
 
       return await sendSignal({
         event: SOCKET_EVENTS.WEBRTC_ANSWER,
@@ -216,6 +316,15 @@ export const createPeerManager = ({
         },
       });
     } catch (error) {
+      if (
+        !isCurrentPeer({
+          participantId: sourceParticipantId,
+          peerConnection,
+        })
+      ) {
+        return null;
+      }
+
       reportPeerError({ participantId: sourceParticipantId, error });
       throw error;
     }
@@ -225,10 +334,23 @@ export const createPeerManager = ({
   const handleAnswer = async ({ sourceParticipantId, description }) => {
     const peerConnection = await getOrCreatePeer(sourceParticipantId);
 
+    if (!peerConnection) {
+      return;
+    }
+
     try {
       await peerConnection.setRemoteDescription(description);
       await flushPendingIceCandidates(sourceParticipantId);
     } catch (error) {
+      if (
+        !isCurrentPeer({
+          participantId: sourceParticipantId,
+          peerConnection,
+        })
+      ) {
+        return;
+      }
+
       reportPeerError({ participantId: sourceParticipantId, error });
       throw error;
     }
@@ -287,6 +409,10 @@ export const createPeerManager = ({
     audioSenders.delete(participantId);
     videoSenders.delete(participantId);
     peerSetupPromises.delete(participantId);
+    remoteTrackListenerCleanups
+      .get(participantId)
+      ?.forEach((cleanupTrackListener) => cleanupTrackListener());
+    remoteTrackListenerCleanups.delete(participantId);
 
     if (hadRemoteStream) {
       onRemoteStreamRemoved({ participantId });
@@ -306,6 +432,7 @@ export const createPeerManager = ({
     audioSenders.clear();
     videoSenders.clear();
     peerSetupPromises.clear();
+    remoteTrackListenerCleanups.clear();
   };
 
   return {

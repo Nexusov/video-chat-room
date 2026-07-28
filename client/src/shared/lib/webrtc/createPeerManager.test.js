@@ -1,17 +1,23 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MEDIA_KIND } from '../../config/constants';
 import { createPeerManager } from './createPeerManager';
 
 class FakeSender {
+  static replacementHandler = null;
+
   /** Creates a sender test double that records every replacement */
-  constructor() {
+  constructor(kind) {
+    this.kind = kind;
+    this.track = null;
     this.replacedTracks = [];
   }
 
   /** Records a stable sender track replacement */
   async replaceTrack(track) {
     this.replacedTracks.push(track);
+    await FakeSender.replacementHandler?.({ sender: this, track });
+    this.track = track;
   }
 }
 
@@ -31,7 +37,7 @@ class FakePeerConnection {
 
   /** Creates one stable transceiver for the requested media kind */
   addTransceiver(kind) {
-    const transceiver = { kind, sender: new FakeSender() };
+    const transceiver = { kind, sender: new FakeSender(kind) };
     this.transceivers.push(transceiver);
 
     return transceiver;
@@ -89,7 +95,22 @@ class FakeMediaStream {
   }
 }
 
+/** Creates a manually controlled promise for replacement-order tests */
+const createDeferred = () => {
+  let resolvePromise;
+  const promise = new Promise((resolve) => {
+    resolvePromise = resolve;
+  });
+
+  return { promise, resolve: resolvePromise };
+};
+
 describe('createPeerManager', () => {
+  beforeEach(() => {
+    FakePeerConnection.instances = [];
+    FakeSender.replacementHandler = null;
+  });
+
   it('reuses one peer and creates exactly two stable transceivers', async () => {
     FakePeerConnection.instances = [];
     const manager = createPeerManager({
@@ -107,6 +128,165 @@ describe('createPeerManager', () => {
       FakePeerConnection.instances[0].transceivers.map(({ kind }) => kind),
     ).toEqual([MEDIA_KIND.AUDIO, MEDIA_KIND.VIDEO]);
     expect(manager.getPeerCount()).toBe(1);
+  });
+
+  it('places the current local tracks in every peer sender', async () => {
+    const audioTrack = { id: 'local-audio', kind: MEDIA_KIND.AUDIO };
+    const videoTrack = { id: 'local-video', kind: MEDIA_KIND.VIDEO };
+    const manager = createPeerManager({
+      getLocalTrack: (kind) =>
+        kind === MEDIA_KIND.AUDIO ? audioTrack : videoTrack,
+      sendSignal: vi.fn(async () => ({ ok: true })),
+      PeerConnectionConstructor: FakePeerConnection,
+      MediaStreamConstructor: FakeMediaStream,
+    });
+
+    await manager.createOffer('participant-one');
+    await manager.handleOffer({
+      sourceParticipantId: 'participant-two',
+      description: { type: 'offer', sdp: 'remote-offer' },
+    });
+
+    for (const peerConnection of FakePeerConnection.instances) {
+      const audioSender = peerConnection.transceivers.find(
+        ({ kind }) => kind === MEDIA_KIND.AUDIO,
+      ).sender;
+      const videoSender = peerConnection.transceivers.find(
+        ({ kind }) => kind === MEDIA_KIND.VIDEO,
+      ).sender;
+
+      expect(audioSender.track).toBe(audioTrack);
+      expect(videoSender.track).toBe(videoTrack);
+    }
+  });
+
+  it('replaces the video track across every peer without touching audio senders', async () => {
+    const initialAudioTrack = { id: 'initial-audio', kind: MEDIA_KIND.AUDIO };
+    const initialVideoTrack = { id: 'initial-video', kind: MEDIA_KIND.VIDEO };
+    const freshVideoTrack = { id: 'fresh-video', kind: MEDIA_KIND.VIDEO };
+    const manager = createPeerManager({
+      getLocalTrack: (kind) =>
+        kind === MEDIA_KIND.AUDIO ? initialAudioTrack : initialVideoTrack,
+      sendSignal: vi.fn(async () => ({ ok: true })),
+      PeerConnectionConstructor: FakePeerConnection,
+      MediaStreamConstructor: FakeMediaStream,
+    });
+    await manager.createOffer('participant-one');
+    await manager.createOffer('participant-two');
+
+    await manager.replaceTrack({ kind: MEDIA_KIND.VIDEO, track: null });
+    await manager.replaceTrack({
+      kind: MEDIA_KIND.VIDEO,
+      track: freshVideoTrack,
+    });
+
+    for (const peerConnection of FakePeerConnection.instances) {
+      const audioSender = peerConnection.transceivers.find(
+        ({ kind }) => kind === MEDIA_KIND.AUDIO,
+      ).sender;
+      const videoSender = peerConnection.transceivers.find(
+        ({ kind }) => kind === MEDIA_KIND.VIDEO,
+      ).sender;
+
+      expect(audioSender.replacedTracks).toEqual([initialAudioTrack]);
+      expect(videoSender.replacedTracks).toEqual([
+        initialVideoTrack,
+        null,
+        freshVideoTrack,
+      ]);
+      expect(videoSender.track).toBe(freshVideoTrack);
+    }
+  });
+
+  it('does not let delayed peer setup overwrite a newer camera track', async () => {
+    const initialReplacement = createDeferred();
+    const freshVideoTrack = { id: 'fresh-video', kind: MEDIA_KIND.VIDEO };
+    FakeSender.replacementHandler = ({ sender, track }) => {
+      const isInitialVideoReplacement =
+        sender.kind === MEDIA_KIND.VIDEO && track === null;
+
+      if (isInitialVideoReplacement) {
+        return initialReplacement.promise;
+      }
+
+      return Promise.resolve();
+    };
+    const manager = createPeerManager({
+      getLocalTrack: () => null,
+      sendSignal: vi.fn(async () => ({ ok: true })),
+      PeerConnectionConstructor: FakePeerConnection,
+      MediaStreamConstructor: FakeMediaStream,
+    });
+    const offerPromise = manager.createOffer('participant-one');
+    await vi.waitFor(() => {
+      expect(FakePeerConnection.instances).toHaveLength(1);
+    });
+    const videoSender = FakePeerConnection.instances[0].transceivers.find(
+      ({ kind }) => kind === MEDIA_KIND.VIDEO,
+    ).sender;
+    await vi.waitFor(() => {
+      expect(videoSender.replacedTracks).toEqual([null]);
+    });
+
+    const cameraReplacementPromise = manager.replaceTrack({
+      kind: MEDIA_KIND.VIDEO,
+      track: freshVideoTrack,
+    });
+    await Promise.resolve();
+
+    expect(videoSender.replacedTracks).toEqual([null]);
+
+    initialReplacement.resolve();
+    await Promise.all([offerPromise, cameraReplacementPromise]);
+
+    expect(videoSender.replacedTracks).toEqual([null, freshVideoTrack]);
+    expect(videoSender.track).toBe(freshVideoTrack);
+  });
+
+  it('skips queued replacements after their peer is removed', async () => {
+    const initialReplacement = createDeferred();
+    const freshVideoTrack = { id: 'fresh-video', kind: MEDIA_KIND.VIDEO };
+    const sendSignal = vi.fn(async () => ({ ok: true }));
+    const onPeerError = vi.fn();
+    FakeSender.replacementHandler = ({ sender, track }) => {
+      const isInitialVideoReplacement =
+        sender.kind === MEDIA_KIND.VIDEO && track === null;
+
+      if (isInitialVideoReplacement) {
+        return initialReplacement.promise;
+      }
+
+      return Promise.resolve();
+    };
+    const manager = createPeerManager({
+      getLocalTrack: () => null,
+      sendSignal,
+      onPeerError,
+      PeerConnectionConstructor: FakePeerConnection,
+      MediaStreamConstructor: FakeMediaStream,
+    });
+    const offerPromise = manager.createOffer('participant-one');
+    await vi.waitFor(() => {
+      expect(FakePeerConnection.instances).toHaveLength(1);
+    });
+    const videoSender = FakePeerConnection.instances[0].transceivers.find(
+      ({ kind }) => kind === MEDIA_KIND.VIDEO,
+    ).sender;
+    await vi.waitFor(() => {
+      expect(videoSender.replacedTracks).toEqual([null]);
+    });
+    const cameraReplacementPromise = manager.replaceTrack({
+      kind: MEDIA_KIND.VIDEO,
+      track: freshVideoTrack,
+    });
+
+    manager.removePeer('participant-one');
+    initialReplacement.resolve();
+    await Promise.all([offerPromise, cameraReplacementPromise]);
+
+    expect(videoSender.replacedTracks).toEqual([null]);
+    expect(sendSignal).not.toHaveBeenCalled();
+    expect(onPeerError).not.toHaveBeenCalled();
   });
 
   it('queues early ICE and isolates one failed candidate while flushing the rest', async () => {
@@ -141,6 +321,32 @@ describe('createPeerManager', () => {
     ]);
     expect(manager.getPendingIceCandidateCount('participant-one')).toBe(0);
     expect(onIceCandidateError).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes remote receiver-track changes and removes their listeners', async () => {
+    const onRemoteStream = vi.fn();
+    const remoteVideoTrack = new EventTarget();
+    remoteVideoTrack.id = 'remote-video';
+    remoteVideoTrack.kind = MEDIA_KIND.VIDEO;
+    const manager = createPeerManager({
+      getLocalTrack: () => null,
+      sendSignal: vi.fn(async () => ({ ok: true })),
+      onRemoteStream,
+      PeerConnectionConstructor: FakePeerConnection,
+      MediaStreamConstructor: FakeMediaStream,
+    });
+    await manager.createOffer('participant-one');
+    const peerConnection = manager.getPeer('participant-one');
+
+    peerConnection.ontrack({ track: remoteVideoTrack, streams: [] });
+    remoteVideoTrack.dispatchEvent(new Event('unmute'));
+
+    expect(onRemoteStream).toHaveBeenCalledTimes(2);
+
+    manager.removePeer('participant-one');
+    remoteVideoTrack.dispatchEvent(new Event('mute'));
+
+    expect(onRemoteStream).toHaveBeenCalledTimes(2);
   });
 
   it('closes peer connections idempotently', async () => {

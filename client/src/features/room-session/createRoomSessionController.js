@@ -37,6 +37,7 @@ export const createRoomSessionController = ({
         remoteStreamsRevision: 0,
     };
     const subscribers = new Set();
+    const pendingParticipantMediaStates = new Map();
     const intentionallyDisconnectedSockets = new WeakSet();
     let socket = null;
     let localMediaManager = null;
@@ -64,6 +65,19 @@ export const createRoomSessionController = ({
     const registerSocketListener = ({ event, listener }) => {
         socket.on(event, listener);
         socketListeners.push({ event, listener });
+    };
+
+    /** Applies the latest media event that arrived before participant metadata */
+    const applyPendingParticipantMediaState = (participant) => {
+        const mediaState = pendingParticipantMediaStates.get(participant.id);
+
+        if (!mediaState) {
+            return participant;
+        }
+
+        pendingParticipantMediaStates.delete(participant.id);
+
+        return { ...participant, ...mediaState };
     };
 
     /** Sends signaling only through the socket that owns the current attempt */
@@ -143,6 +157,7 @@ export const createRoomSessionController = ({
         localMediaManager = null;
         peerManager = null;
         socketListeners = [];
+        pendingParticipantMediaStates.clear();
 
         if (socketToCleanup) {
             intentionallyDisconnectedSockets.add(socketToCleanup);
@@ -207,10 +222,11 @@ export const createRoomSessionController = ({
         registerSocketListener({
             event: SOCKET_EVENTS.ROOM_PARTICIPANT_JOINED,
             listener: guarded(({ participant, systemMessage }) => {
+                const currentParticipant = applyPendingParticipantMediaState(participant);
                 setSnapshot({
                     participants: upsertParticipant({
                         participants: snapshot.participants,
-                        participant,
+                        participant: currentParticipant,
                     }),
                     messages: appendMessage({
                         messages: snapshot.messages,
@@ -222,6 +238,7 @@ export const createRoomSessionController = ({
         registerSocketListener({
             event: SOCKET_EVENTS.ROOM_PARTICIPANT_LEFT,
             listener: guarded(({ participantId, participants, systemMessage }) => {
+                pendingParticipantMediaStates.delete(participantId);
                 peerManager?.removePeer(participantId);
                 setSnapshot({
                     participants: Array.isArray(participants)
@@ -238,15 +255,18 @@ export const createRoomSessionController = ({
             event: SOCKET_EVENTS.PARTICIPANT_MEDIA_UPDATED,
             listener: guarded(({ participantId, audioEnabled, videoEnabled }) => {
                 const participant = snapshot.participants.find(({ id }) => id === participantId);
+                const mediaState = { audioEnabled, videoEnabled };
 
                 if (!participant) {
+                    pendingParticipantMediaStates.set(participantId, mediaState);
+
                     return;
                 }
 
                 setSnapshot({
                     participants: upsertParticipant({
                         participants: snapshot.participants,
-                        participant: { ...participant, audioEnabled, videoEnabled },
+                        participant: { ...participant, ...mediaState },
                     }),
                 });
             }),
@@ -430,6 +450,7 @@ export const createRoomSessionController = ({
             mediaWarnings: [],
             peerErrors: {},
         });
+        pendingParticipantMediaStates.clear();
 
         try {
             createAttemptResources(attemptGeneration);
@@ -504,11 +525,15 @@ export const createRoomSessionController = ({
                 participants = [],
                 messages = [],
             } = joinResult.data;
+            const reconciledParticipants = participants.map(
+                applyPendingParticipantMediaState,
+            );
+            pendingParticipantMediaStates.clear();
             setSnapshot({
                 status: ROOM_SESSION_STATUS.ACTIVE,
                 error: null,
                 selfParticipantId,
-                participants,
+                participants: reconciledParticipants,
                 messages,
             });
             publishMediaState({
@@ -649,4 +674,3 @@ export const createRoomSessionController = ({
         toggleMicrophone: () => toggleMedia({ kind: MEDIA_KIND.AUDIO }),
     };
 };
-

@@ -1,6 +1,12 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { VideoTile } from './VideoTile';
+import { useSpeakingDetection } from './hooks/useSpeakingDetection';
+import styles from './VideoTile.module.scss';
+
+vi.mock('./hooks/useSpeakingDetection', () => ({
+  useSpeakingDetection: vi.fn(),
+}));
 
 const PARTICIPANT = {
   id: 'remote-participant',
@@ -10,6 +16,25 @@ const PARTICIPANT = {
 };
 
 describe('VideoTile media lifecycle', () => {
+  beforeEach(() => {
+    useSpeakingDetection.mockReturnValue(false);
+  });
+
+  it('highlights the tile only while the participant is speaking', () => {
+    useSpeakingDetection.mockReturnValue(true);
+    const { container } = render(
+      <VideoTile onPlaybackBlocked={vi.fn()} participant={PARTICIPANT} />,
+    );
+
+    const videoTile = container.querySelector('article');
+
+    expect(videoTile).toHaveClass(styles.speaking);
+    expect(useSpeakingDetection).toHaveBeenCalledWith({
+      stream: null,
+      audioEnabled: true,
+    });
+  });
+
   it('uses Lucide icons for the camera placeholder and muted badge', () => {
     render(
       <VideoTile
@@ -27,6 +52,46 @@ describe('VideoTile media lifecycle', () => {
     ).toBeInTheDocument();
     expect(mutedBadge.querySelector('.lucide-mic-off')).toBeInTheDocument();
   });
+
+  it('shows an active remote video track despite a stale disabled flag', () => {
+    const stream = {
+      getVideoTracks: () => [
+        { id: 'remote-video', muted: false, readyState: 'live' },
+      ],
+    };
+
+    render(
+      <VideoTile
+        onPlaybackBlocked={vi.fn()}
+        participant={PARTICIPANT}
+        stream={stream}
+      />,
+    );
+
+    expect(screen.queryByText('Камера выключена')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { muted: true, readyState: 'live' },
+    { muted: false, readyState: 'ended' },
+  ])(
+    'shows the placeholder for an unavailable remote track: %o',
+    ({ muted, readyState }) => {
+      const stream = {
+        getVideoTracks: () => [{ id: 'remote-video', muted, readyState }],
+      };
+
+      render(
+        <VideoTile
+          onPlaybackBlocked={vi.fn()}
+          participant={{ ...PARTICIPANT, videoEnabled: true }}
+          stream={stream}
+        />,
+      );
+
+      expect(screen.getByText('Камера выключена')).toBeVisible();
+    },
+  );
 
   it('attaches an audio-only remote stream and clears it on unmount', () => {
     const stream = { id: 'audio-only-stream' };

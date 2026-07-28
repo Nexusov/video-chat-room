@@ -59,6 +59,9 @@ export const createFakeSocket = ({
       socket.connected = false;
       dispatch({ event: 'disconnect' });
     },
+    serverEmit: ({ event, payload }) => {
+      dispatch({ event, payload });
+    },
     respondToJoin: () => {
       pendingJoinAcknowledgement?.(joinResponse);
       pendingJoinAcknowledgement = null;

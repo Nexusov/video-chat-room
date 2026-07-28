@@ -1,8 +1,22 @@
 import cn from 'classnames';
 import { MicOff, UserRound } from 'lucide-react';
 import { PEER_CONNECTION_ERROR_MESSAGE } from './constants';
+import { useSpeakingDetection } from './hooks/useSpeakingDetection';
 import { useVideoStream } from './hooks/useVideoStream';
 import styles from './VideoTile.module.scss';
+
+/** Returns whether a remote stream currently supplies usable video frames */
+const hasActiveVideoTrack = (stream) => {
+  if (typeof stream?.getVideoTracks !== 'function') {
+    return false;
+  }
+
+  return stream.getVideoTracks().some(({ muted, readyState }) => {
+    const isLiveTrack = readyState !== 'ended';
+
+    return isLiveTrack && !muted;
+  });
+};
 
 /** Connects a media stream to one participant video tile */
 export const VideoTile = ({
@@ -14,7 +28,16 @@ export const VideoTile = ({
 }) => {
   const { displayName, audioEnabled, videoEnabled } = participant;
   const hasMediaStream = Boolean(stream);
-  const shouldShowVideo = Boolean(videoEnabled && stream);
+  const canInspectRemoteVideoTrack =
+    !isSelf && typeof stream?.getVideoTracks === 'function';
+  const shouldShowVideo = canInspectRemoteVideoTrack
+    ? hasActiveVideoTrack(stream)
+    : Boolean(videoEnabled && stream);
+  const isSpeaking = useSpeakingDetection({ stream, audioEnabled });
+  const tileClassName = cn(styles.tile, {
+    [styles.speaking]: isSpeaking,
+    [styles.withoutVideo]: !shouldShowVideo,
+  });
   const participantLabel = isSelf ? `${displayName} (Вы)` : displayName;
   const videoReference = useVideoStream({
     stream,
@@ -25,9 +48,7 @@ export const VideoTile = ({
   return (
     <article
       aria-label={`Видео участника ${participantLabel}`}
-      className={cn(styles.tile, {
-        [styles.withoutVideo]: !shouldShowVideo,
-      })}
+      className={tileClassName}
     >
       <video
         aria-label={`Медиапоток участника ${participantLabel}`}
