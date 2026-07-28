@@ -208,6 +208,21 @@ VITE_SOCKET_SERVER_URL=
 
 Локально `VITE_SOCKET_SERVER_URL` можно не задавать: Socket.io сохранит same-origin подключение через Vite proxy, а backend разрешит `http://localhost:5173` по умолчанию.
 
+### Ветка `local`
+
+Ветка `local` сохраняет версию приложения до перехода на раздельный deployment Vercel + Render. В ней production-сервер Node.js раздаёт собранный React-клиент и Socket.io с одного origin.
+
+Чтобы запустить эту версию:
+
+```bash
+git switch local
+npm ci
+npm run build
+npm start
+```
+
+После запуска приложение доступно по адресу `http://localhost:3001`.
+
 ## Тестирование
 
 Автоматические тесты покрывают:
