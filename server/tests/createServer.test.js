@@ -1,9 +1,7 @@
-import fileSystem from 'node:fs/promises';
-import operatingSystem from 'node:os';
-import path from 'node:path';
 import { io as createSocketClient } from 'socket.io-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
+import { createRuntimeConfig } from '../src/config/runtimeConfig.js';
 import { SERVER_SHUTDOWN_TIMEOUT_MILLISECONDS } from '../src/constants/appLimits.js';
 import { createServer } from '../src/createServer.js';
 
@@ -13,29 +11,25 @@ const CLIENT_CONNECT_EVENT = 'connect';
 const CLIENT_DISCONNECT_EVENT = 'disconnect';
 
 /** Creates complete runtime configuration for an HTTP server test */
-const createTestRuntimeConfig = ({ isProduction, clientDistPath }) => ({
+const createTestRuntimeConfig = ({
+    isProduction = false,
+    clientOrigin = 'http://localhost:5173',
+} = {}) => ({
     port: 3_001,
     nodeEnvironment: isProduction ? 'production' : 'development',
     isProduction,
-    clientDistPath,
-    developmentClientOrigin: 'http://localhost:5173',
+    clientOrigin,
 });
 
+/** Requests the Engine.IO preflight response for one browser origin */
+const requestSocketCorsPreflight = ({ server, origin }) =>
+    request(server.httpServer)
+        .options('/socket.io/')
+        .query({ EIO: 4, transport: 'polling' })
+        .set('Origin', origin)
+        .set('Access-Control-Request-Method', 'GET');
+
 describe('HTTP server', () => {
-    let temporaryClientDirectory = null;
-
-    afterEach(async () => {
-        if (!temporaryClientDirectory) {
-            return;
-        }
-
-        await fileSystem.rm(temporaryClientDirectory, {
-            recursive: true,
-            force: true,
-        });
-        temporaryClientDirectory = null;
-    });
-
     it('returns a health response without exposing framework headers', async () => {
         const server = createServer();
         const response = await request(server.app).get('/health').expect(200);
@@ -51,76 +45,46 @@ describe('HTTP server', () => {
         expect(response.body).toEqual({ error: 'Ресурс не найден' });
     });
 
-    it('serves the production application for a direct room URL', async () => {
-        temporaryClientDirectory = await fileSystem.mkdtemp(
-            path.join(operatingSystem.tmpdir(), 'video-chat-client-'),
-        );
-        const indexMarkup = '<!doctype html><html><body>Video Chat Room</body></html>';
-        await fileSystem.writeFile(
-            path.join(temporaryClientDirectory, 'index.html'),
-            indexMarkup,
-            'utf8',
-        );
+    it('starts the production backend without a local client build', async () => {
         const server = createServer({
-            runtimeConfig: createTestRuntimeConfig({
-                isProduction: true,
-                clientDistPath: temporaryClientDirectory,
-            }),
-        });
-        const response = await request(server.app).get('/room/direct-room').expect(200);
-
-        expect(response.text).toBe(indexMarkup);
-        expect(response.type).toBe('text/html');
-    });
-
-    it('fails fast when the production client directory is missing', async () => {
-        temporaryClientDirectory = await fileSystem.mkdtemp(
-            path.join(operatingSystem.tmpdir(), 'video-chat-client-parent-'),
-        );
-        const missingClientDirectory = path.join(temporaryClientDirectory, 'missing-dist');
-
-        expect(() =>
-            createServer({
-                runtimeConfig: createTestRuntimeConfig({
-                    isProduction: true,
-                    clientDistPath: missingClientDirectory,
-                }),
-            }),
-        ).toThrow(
-            `Production client build was not found at ${missingClientDirectory}. Run npm run build first.`,
-        );
-    });
-
-    it('fails fast when the production client directory has no index file', async () => {
-        temporaryClientDirectory = await fileSystem.mkdtemp(
-            path.join(operatingSystem.tmpdir(), 'video-chat-client-empty-'),
-        );
-
-        expect(() =>
-            createServer({
-                runtimeConfig: createTestRuntimeConfig({
-                    isProduction: true,
-                    clientDistPath: temporaryClientDirectory,
-                }),
-            }),
-        ).toThrow(
-            `Production client build was not found at ${temporaryClientDirectory}. Run npm run build first.`,
-        );
-    });
-
-    it('does not require a client build in development', async () => {
-        temporaryClientDirectory = await fileSystem.mkdtemp(
-            path.join(operatingSystem.tmpdir(), 'video-chat-development-'),
-        );
-        const missingClientDirectory = path.join(temporaryClientDirectory, 'missing-dist');
-        const server = createServer({
-            runtimeConfig: createTestRuntimeConfig({
-                isProduction: false,
-                clientDistPath: missingClientDirectory,
-            }),
+            runtimeConfig: createTestRuntimeConfig({ isProduction: true }),
         });
 
         await request(server.app).get('/health').expect(200);
+        await request(server.app).get('/room/direct-room').expect(404);
+    });
+
+    it('uses CLIENT_ORIGIN for production Socket.io CORS', async () => {
+        const clientOrigin = 'https://frontend.example.com';
+        const server = createServer({
+            runtimeConfig: createTestRuntimeConfig({
+                isProduction: true,
+                clientOrigin,
+            }),
+        });
+
+        const response = await requestSocketCorsPreflight({
+            server,
+            origin: clientOrigin,
+        }).expect(204);
+
+        expect(response.headers['access-control-allow-origin']).toBe(clientOrigin);
+        expect(response.headers['access-control-allow-methods']).toBe('GET,POST');
+    });
+
+    it('keeps the local client origin as the Socket.io CORS default', async () => {
+        const clientOrigin = 'http://localhost:5173';
+        const server = createServer({
+            runtimeConfig: createRuntimeConfig({ environment: {} }),
+        });
+
+        const response = await requestSocketCorsPreflight({
+            server,
+            origin: clientOrigin,
+        }).expect(204);
+
+        expect(response.headers['access-control-allow-origin']).toBe(clientOrigin);
+        expect(response.headers['access-control-allow-methods']).toBe('GET,POST');
     });
 });
 
@@ -161,6 +125,14 @@ describe('server shutdown', () => {
         await expect(runningServer.start({ port: RANDOM_PORT, host: TEST_HOST })).rejects.toThrow(
             'Server cannot be started after it is running or shutdown has begun.',
         );
+    });
+
+    it('listens on all IPv4 interfaces by default', async () => {
+        runningServer = createServer();
+
+        const address = await runningServer.start({ port: RANDOM_PORT });
+
+        expect(address).toMatchObject({ address: '0.0.0.0' });
     });
 
     it('returns one promise for concurrent start and rejects repeated start', async () => {
@@ -265,4 +237,3 @@ describe('server shutdown', () => {
         expect(closeAllConnectionsSpy).toHaveBeenCalledOnce();
     });
 });
-
