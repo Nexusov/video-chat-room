@@ -256,8 +256,6 @@ VITE_SOCKET_SERVER_URL=https://backend.example.com
 
 `VITE_SOCKET_SERVER_URL` является build-time переменной Vite: после её изменения frontend необходимо пересобрать.
 
-Не добавляйте `.env` в Git.
-
 ## Команды
 
 Все команды выполняются из корня репозитория.
